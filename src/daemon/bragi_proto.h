@@ -65,6 +65,9 @@
 #define BRAGI_RES_LIGHTING_EXTRA  0x2e
 #define BRAGI_RES_PAIRINGID 0x05
 #define BRAGI_RES_ENCRYPTIONKEY 0x06
+// Magnetic switch settings (volatile)
+#define BRAGI_RES_ACTUATION       0x0032
+#define BRAGI_RES_RAPID_TRIGGER   0x003a
 
 // ckb-specific macros
 #define BRAGI_LIGHTING_HANDLE 0x00

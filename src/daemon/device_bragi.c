@@ -79,6 +79,23 @@ static int setactive_bragi(usbdevice* kb, int active){
         }
     }
 
+    // Magnetic switch settings are volatile, so they need to be re-sent after entering software mode
+    if(kb->profile)
+        kb->profile->lastactuation.forceupdate = 1;
+
+    // This model only supports the alt lighting resource and has no extra lighting handle
+    if(IS_K70PROTKL(kb)){
+        int light = bragi_open_handle(kb, BRAGI_LIGHTING_HANDLE, BRAGI_RES_ALT_LIGHTING);
+        if(light < 0)
+            return light;
+        if(light){
+            ckb_err("ckb%d: Bragi alt light init returned error 0x%hhx", ckb_id, (uchar)light);
+            return 1;
+        }
+        kb->vtable.updatergb = updatergb_keyboard_bragi_alt;
+        return 0;
+    }
+
     // The daemon will always send RGB data through handle 0 (), so go ahead and open it
     uchar res = BRAGI_RES_LIGHTING;
     if(IS_MONOCHROME_DEV(kb))
@@ -182,12 +199,12 @@ static int start_bragi_common(usbdevice* kb){
 
     // Get pollrate
     prop = bragi_get_property(kb, BRAGI_POLLRATE);
-    if(prop >= 0 && prop - 1 < POLLRATE_COUNT)
+    if(prop >= 1 && prop - 1 < POLLRATE_COUNT)
         kb->pollrate = prop - 1;
 
     // Get max pollrate
     prop = bragi_get_property(kb, BRAGI_MAX_POLLRATE);
-    if(prop >= 0 && prop - 1 < POLLRATE_COUNT)
+    if(prop >= 1 && prop - 1 < POLLRATE_COUNT)
         kb->maxpollrate = prop - 1;
 
     kb->features |= FEAT_ADJRATE;
@@ -288,10 +305,30 @@ int start_dongle_bragi(usbdevice* kb, int makeactive){
 }
 
 int cmd_pollrate_bragi(usbdevice* kb, pollrate_t rate){
+    if(kb->pollrate == rate)
+        return 0;
+
+    if(IS_K70PROTKL(kb)){
+        // The keyboard disconnects and re-enumerates at the new rate instead of replying,
+        // so send the request exactly once and never retry or reset on failure.
+        uchar pkt[BRAGI_JUMBO_SIZE] = {BRAGI_MAGIC, BRAGI_SET, BRAGI_POLLRATE, 0, rate + 1, 0};
+        queued_mutex_lock(mmutex(kb));
+        int res = kb->vtable.write(kb, pkt, sizeof(pkt), 0, __FILE_NOPATH__, __LINE__);
+        queued_mutex_unlock(mmutex(kb));
+        if(res <= 0){
+            ckb_warn("ckb%d: Poll rate request failed, the device may already be re-enumerating", INDEX_OF(kb, keyboard));
+            return 1;
+        }
+        kb->pollrate = rate;
+        mkfwnode(kb);
+        return 0;
+    }
+
     if(bragi_set_property(kb, BRAGI_POLLRATE, rate + 1))
         return 1;
 
     kb->pollrate = rate;
+    mkfwnode(kb);
     return 0;
 }
 

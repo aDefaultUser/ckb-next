@@ -430,7 +430,7 @@
      </property>
     </widget>
    </item>
-   <item row="33" column="1">
+   <item row="34" column="1">
     <spacer name="verticalSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
@@ -1081,7 +1081,140 @@
      </property>
     </widget>
    </item>
-   <item row="32" column="1" colspan="10">
+   <item row="32" column="0" colspan="13">
+    <widget class="QGroupBox" name="actuationGroup">
+     <property name="title">
+      <string>Magnetic switches / Rapid Trigger</string>
+     </property>
+     <layout class="QGridLayout" name="actuationLayout">
+      <item row="0" column="0">
+        <widget class="QLabel" name="actuationLabel">
+         <property name="text">
+          <string>Actuation point:</string>
+         </property>
+        </widget>
+      </item>
+      <item row="0" column="1">
+        <widget class="QDoubleSpinBox" name="actuationBox">
+         <property name="suffix">
+          <string notr="true"> mm</string>
+         </property>
+         <property name="decimals">
+          <number>1</number>
+         </property>
+         <property name="minimum">
+          <double>0.1</double>
+         </property>
+         <property name="maximum">
+          <double>4.0</double>
+         </property>
+         <property name="singleStep">
+          <double>0.1</double>
+         </property>
+        </widget>
+      </item>
+      <item row="1" column="0">
+        <widget class="QLabel" name="rapidTriggerLabel">
+         <property name="text">
+          <string>Rapid Trigger:</string>
+         </property>
+        </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QComboBox" name="rapidTriggerBox">
+        <item>
+         <property name="text">
+          <string>Off</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Standard</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Continuous</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="2" column="0" colspan="2">
+       <widget class="QCheckBox" name="rtLinkBox">
+        <property name="text">
+         <string>Link press and release sensitivity</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="0">
+        <widget class="QLabel" name="rtPressLabel">
+         <property name="text">
+          <string>Press sensitivity:</string>
+         </property>
+        </widget>
+      </item>
+      <item row="3" column="1">
+        <widget class="QDoubleSpinBox" name="rtPressBox">
+         <property name="suffix">
+          <string notr="true"> mm</string>
+         </property>
+         <property name="decimals">
+          <number>1</number>
+         </property>
+         <property name="minimum">
+          <double>0.1</double>
+         </property>
+         <property name="maximum">
+          <double>1.0</double>
+         </property>
+         <property name="singleStep">
+          <double>0.1</double>
+         </property>
+        </widget>
+      </item>
+      <item row="4" column="0">
+        <widget class="QLabel" name="rtReleaseLabel">
+         <property name="text">
+          <string>Release sensitivity:</string>
+         </property>
+        </widget>
+      </item>
+      <item row="4" column="1">
+        <widget class="QDoubleSpinBox" name="rtReleaseBox">
+         <property name="suffix">
+          <string notr="true"> mm</string>
+         </property>
+         <property name="decimals">
+          <number>1</number>
+         </property>
+         <property name="minimum">
+          <double>0.1</double>
+         </property>
+         <property name="maximum">
+          <double>1.0</double>
+         </property>
+         <property name="singleStep">
+          <double>0.1</double>
+         </property>
+        </widget>
+      </item>
+      <item row="0" column="2" rowspan="5">
+       <spacer name="actuationSpacer">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item row="33" column="1" colspan="10">
     <widget class="QPushButton" name="copyButton">
      <property name="text">
       <string>Copy performance settings to mode...</string>
@@ -1124,6 +1257,11 @@
   <tabstop>scrollBox</tabstop>
   <tabstop>scrollColorOn</tabstop>
   <tabstop>scrollColorOff</tabstop>
+  <tabstop>actuationBox</tabstop>
+  <tabstop>rapidTriggerBox</tabstop>
+  <tabstop>rtLinkBox</tabstop>
+  <tabstop>rtPressBox</tabstop>
+  <tabstop>rtReleaseBox</tabstop>
  </tabstops>
  <resources/>
  <connections/>

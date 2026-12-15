@@ -171,6 +171,8 @@ KbWidget::KbWidget(QWidget *parent, Kb *_device, XWindowDetector* windowDetector
     else
         device->layout(KeyMap::GB, false);
 
+    ui->kPerfWidget->setActuationSupported(device->features.contains("actuation"));
+
     // Set max DPI for mice
     if(device->isMouse())
         ui->mPerfWidget->setMaxDpi(device->getMaxDpi());
@@ -521,7 +523,15 @@ void KbWidget::on_pollRateBox_currentIndexChanged(int arg1) {
         return;
     const QString str = ui->pollRateBox->itemText(arg1);
     ui->pollRateBox->setEnabled(false);
-    device->setPollRate(str.left(str.indexOf(QLatin1String(" ms"))));
+    QString rate = str.left(str.indexOf(QLatin1String(" ms")));
+    // 8000 Hz is shown as its real period, but the daemon calls it 0.1
+    if(rate == QLatin1String("0.125"))
+        rate = QStringLiteral("0.1");
+    device->setPollRate(rate);
+    // Some devices re-enumerate and this widget gets rebuilt. If that doesn't happen, don't leave the box disabled.
+    QTimer::singleShot(5000, this, [this]{
+        ui->pollRateBox->setEnabled(device->adjrate);
+    });
 }
 
 // Returns true if a match is found

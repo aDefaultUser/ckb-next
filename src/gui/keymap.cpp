@@ -954,6 +954,35 @@ static QHash<QString, Key> getMap(KeyMap::Model model, KeyMap::Layout layout){
         map.remove("rwin");
         break;
     }
+    case KeyMap::K70_PRO_TKL:{
+        // K63 body with Fn instead of right Windows and no Print Screen/Scroll Lock/Pause or volume keys
+        map = getMap(KeyMap::K63, layout);
+        for(const char* name : {"prtscn", "scroll", "pause", "mute", "volup", "voldn", "stop", "prev", "play", "next", "light", "lock"})
+            map.remove(name);
+
+        map.remove("rwin");
+        map["fn"] = KStrafeKeys[3];
+        map["fn"].x -= 12;
+
+        // Fn shortcuts printed above F1-F8 (F7 is the same key as the Media button)
+        map["scroll"] = {nullptr, "Scroll Lock", "scroll", 20, 2, 11, 11, false, true}; // F1 alternate
+        map["profswitch"] = {nullptr, "Profile Switch", "profswitch", 32, 2, 11, 11, false, true}; // F2 alternate
+        map["lightdn"] = {nullptr, "Brightness Down", "lightdn", 44, 2, 11, 11, false, true}; // F3 alternate
+        map["light"] = {nullptr, "Brightness Up", "light", 56, 2, 11, 11, false, true}; // F4 alternate
+        map["stop"] = {nullptr, "Stop", "stop", 76, 2, 11, 11, false, true}; // F5 alternate
+        map["prev"] = {nullptr, "Previous", "prev", 88, 2, 11, 11, false, true}; // F6 alternate
+        map["next"] = {nullptr, "Next", "next", 112, 2, 11, 11, false, true}; // F8 alternate
+
+        // Game Mode and Media buttons above the dial, in place of Print Screen/Scroll Lock/Pause
+        map["lock"] = {nullptr, "Game Mode", "lock", 184, 2, 11, 11, true, true};
+        map["play"] = {nullptr, "Media", "play", 196, 2, 11, 11, true, true};
+
+        // The dial has no LED and defaults to volume down/mute/volume up
+        map["ctrlwheelccw"] = {nullptr, "Control Wheel Counterclockwise", "ctrlwheelccw", 188, 14, 6, 12, false, true};
+        map["ctrlwheelb"] = {nullptr, "Control Wheel Button", "ctrlwheelb", 197, 14, NS, false, true};
+        map["ctrlwheelcw"] = {nullptr, "Control Wheel Clockwise", "ctrlwheelcw", 206, 14, 6, 12, false, true};
+        break;
+    }
     case KeyMap::STRAFE_MK2:{
         map = getMap(KeyMap::K70MK2, layout);
         // move everything right to make the space for the left sidelight
@@ -1730,6 +1759,8 @@ KeyMap::Model KeyMap::getModel(const QString& name){
         return K70_PRO;
     if(lower == "k70_core_rgb")
         return K70_CORE_RGB;
+    if(lower == "k70_pro_tkl")
+        return K70_PRO_TKL;
     return NO_MODEL;
 }
 
@@ -1819,6 +1850,8 @@ QString KeyMap::getModel(KeyMap::Model model){
         return "k70pro";
     case K70_CORE_RGB:
         return "k70_core_rgb";
+    case K70_PRO_TKL:
+        return "k70_pro_tkl";
     default:
         return "";
     }
@@ -1842,6 +1875,7 @@ int KeyMap::modelWidth(Model model){
     case K63:
     case K63_WL:
     case K70_TKL:
+    case K70_PRO_TKL:
         return K63_WIDTH;
     case K65:
         return K65_WIDTH;
@@ -1911,6 +1945,7 @@ int KeyMap::modelHeight(Model model){
     case K70_PRO:
     case K70_TKL:
     case K70_CORE_RGB:
+    case K70_PRO_TKL:
     case K95:
     case K95L:
     case STRAFE:

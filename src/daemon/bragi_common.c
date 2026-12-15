@@ -57,14 +57,13 @@ size_t bragi_calculate_buffer_size(usbdevice* kb, uint32_t data_len){
 
 // First offset bytes must be zeroed and will be overwritten by these functions
 // This is done to avoid having to allocate more memory and copy it on every write
-static inline int bragi_write_to_handle_common(usbdevice* kb, uchar* pkt, uchar handle, size_t buf_len, uint32_t data_len, int offset){
-#ifndef NDEBUG
+// When check_response is set, a device error on any packet aborts the write and is reported as a failure.
+static inline int bragi_write_to_handle_common(usbdevice* kb, uchar* pkt, uchar handle, size_t buf_len, uint32_t data_len, int offset, int check_response){
     size_t bytes_req = bragi_calculate_buffer_size_common(kb, data_len, offset);
     if(bytes_req > buf_len){
-        ckb_fatal("Buffer not large enough. Needs to be at least %zu bytes.", bytes_req);
-        return 0;
+        ckb_err("ckb%d: Bragi write buffer not large enough. Needs to be at least %zu bytes, got %zu.", INDEX_OF(kb, keyboard), bytes_req, buf_len);
+        return 1;
     }
-#endif
     // Add the header
     pkt[0] = BRAGI_MAGIC;
     pkt[1] = BRAGI_WRITE_DATA;
@@ -72,12 +71,12 @@ static inline int bragi_write_to_handle_common(usbdevice* kb, uchar* pkt, uchar 
     // Add the length to the header
     // If we ever want to support big endian, len needs to be shifted
     memcpy(pkt + 3, &data_len, sizeof(uint32_t));
-    // zero out the next four bytes
-    //memset(pkt + 7, 0, 4);
 
     // Send the first packet as-is
     uchar response[BRAGI_JUMBO_SIZE] = {0};
     if(!usbrecv(kb, pkt, BRAGI_JUMBO_SIZE, response))
+        return 1;
+    if(check_response && bragi_check_success(pkt, response))
         return 1;
 
     // After sending the first chunk, if buf_len < data_len
@@ -85,56 +84,64 @@ static inline int bragi_write_to_handle_common(usbdevice* kb, uchar* pkt, uchar 
     uchar* pkt_out = pkt;
     // Get to the end of the last packet, go back 3 bytes and insert the header for the continue write
     while((pkt_out += kb->out_ep_packet_size) < pkt + data_len + offset) {
-        //printf("buf sent %ld, remaining %ld\n", pkt_out - pkt, (int64_t)data_len + offset - (pkt_out - pkt));
         pkt_out -= 3;
         pkt_out[0] = BRAGI_MAGIC;
         pkt_out[1] = BRAGI_CONTINUE_WRITE;
-        pkt_out[2] = BRAGI_LIGHTING_HANDLE;
+        pkt_out[2] = handle;
         // Send the new packet
         if(!usbrecv(kb, pkt_out, BRAGI_JUMBO_SIZE, response))
             return 1;
-        // Don't return if the packet failed, as it might be something recoverable.
+        // Unless asked to, don't return if the packet failed, as it might be something recoverable.
         // We don't really know what the error codes mean yet.
-        bragi_check_success(pkt_out, response);
+        if(bragi_check_success(pkt_out, response) && check_response)
+            return 1;
     }
 
     return 0;
 }
 
 int bragi_write_to_handle(usbdevice* kb, uchar* pkt, uchar handle, size_t buf_len, uint32_t data_len){
-    return bragi_write_to_handle_common(kb, pkt, handle, buf_len, data_len, 7);
+    return bragi_write_to_handle_common(kb, pkt, handle, buf_len, data_len, 7, 0);
 }
 
-// Returns the size of the opened handle
-static inline uint32_t bragi_probe_handle(usbdevice* kb, uchar handle){
+int bragi_write_to_handle_checked(usbdevice* kb, uchar* pkt, uchar handle, size_t buf_len, uint32_t data_len){
+    return bragi_write_to_handle_common(kb, pkt, handle, buf_len, data_len, 7, 1);
+}
+
+// Gets the size of the opened handle. Returns 0 on success.
+static inline int bragi_probe_handle(usbdevice* kb, uchar handle, uint32_t* len){
     uchar pkt[BRAGI_JUMBO_SIZE] = {BRAGI_MAGIC, BRAGI_PROBE_HANDLE, handle, 0};
     uchar response[BRAGI_JUMBO_SIZE] = {0};
     if(!usbrecv(kb, pkt, sizeof(pkt), response))
-        return 0;
+        return 1;
     if(response[2]) {
         ckb_err("Failed to probe handle 0x%hhx. Error was 0x%hhx", handle, response[2]);
-        return 0;
+        return 1;
     }
-    uint32_t len;
     // If we ever want to support big endian, len needs to be shifted
-    memcpy(&len, response + 5, sizeof(uint32_t));
-    return len;
+    memcpy(len, response + 5, sizeof(uint32_t));
+    return 0;
 }
 
-uint32_t bragi_read_from_handle(usbdevice* kb, uchar handle, uchar** data){
+int bragi_read_from_handle_checked(usbdevice* kb, uchar handle, uchar** data, uint32_t* out_len){
     *data = NULL;
-    uint32_t len = bragi_probe_handle(kb, handle);
-    if(len <= 0)
+    *out_len = 0;
+    uint32_t len;
+    if(bragi_probe_handle(kb, handle, &len))
+        return 1;
+    if(!len)
         return 0;
 
     // Let's assume that len won't be more than 100MiB for safety
     if(len > 100*1024*1024){
         ckb_fatal("Attempted to read file larger than 100MiB (%" PRIu32 " bytes) from handle 0x%hhx", len, handle);
-        return 0;
+        return 1;
     }
 
     // Don't forget to free!
     *data = malloc(len);
+    if(!*data)
+        return 1;
 
     // Keep asking for data as long as there's more
     // signed int here because the subtraction at the end will result in negative numbers
@@ -145,13 +152,13 @@ uint32_t bragi_read_from_handle(usbdevice* kb, uchar handle, uchar** data){
         if(!usbrecv(kb, pkt, sizeof(pkt), response)){
             free(*data);
             *data = NULL;
-            return 0;
+            return 1;
         }
         if(response[2]) {
             ckb_err("Failed to read from handle 0x%hhx. Error was 0x%hhx", handle, response[2]);
             free(*data);
             *data = NULL;
-            return 0;
+            return 1;
         }
 
         // Subtract the header
@@ -163,6 +170,14 @@ uint32_t bragi_read_from_handle(usbdevice* kb, uchar handle, uchar** data){
         bytes_remaining -= actual_payload;
     }
 
+    *out_len = len;
+    return 0;
+}
+
+uint32_t bragi_read_from_handle(usbdevice* kb, uchar handle, uchar** data){
+    uint32_t len;
+    if(bragi_read_from_handle_checked(kb, handle, data, &len))
+        return 0;
     return len;
 }
 

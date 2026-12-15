@@ -64,6 +64,10 @@ typedef enum {
     LIFT,
     SNAP,
 
+    // Magnetic switch control
+    ACTUATION,
+    RAPIDTRIGGER,
+
     // Notifications and output
     NOTIFY,
     INOTIFY,
@@ -128,6 +132,10 @@ typedef union devcmd {
         cmdhandler lift;
         cmdhandler snap;
 
+        // actuation_bragi.h
+        cmdhandler actuation;
+        cmdhandler rapidtrigger;
+
         // notify.h
         cmdhandler notify;
         cmdhandler inotify;
@@ -147,6 +155,8 @@ typedef union devcmd {
         void (*updateindicators)(usbdevice* kb, int force);
         // dpi.h
         int (*updatedpi)(usbdevice* kb, int force);
+        // actuation_bragi.h (NULL if unsupported)
+        int (*updateactuation)(usbdevice* kb, int force);
 
         cmdhandler reset;
 

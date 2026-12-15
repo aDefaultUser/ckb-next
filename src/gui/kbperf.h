@@ -44,6 +44,28 @@ public:
     inline bool angleSnap() const { return _angleSnap; }
     void        angleSnap(bool newAngleSnap);
 
+    // Magnetic switch settings, applied to every magnetic key. Distances are in tenths of a mm.
+    enum RapidTriggerMode {
+        RT_OFF,
+        RT_STANDARD,
+        RT_CONTINUOUS
+    };
+    const static int ACTUATION_MIN = 1, ACTUATION_MAX = 40, ACTUATION_DEFAULT = 20;
+    const static int RT_SENSITIVITY_MIN = 1, RT_SENSITIVITY_MAX = 10;
+    inline int              actuationPoint() const      { return _actuationPoint; }
+    void                    actuationPoint(int tenths);
+    inline RapidTriggerMode rapidTriggerMode() const    { return _rapidTriggerMode; }
+    void                    rapidTriggerMode(RapidTriggerMode newMode);
+    inline int              rapidTriggerPress() const   { return _rapidTriggerPress; }
+    void                    rapidTriggerPress(int tenths);
+    inline int              rapidTriggerRelease() const { return _rapidTriggerRelease; }
+    void                    rapidTriggerRelease(int tenths);
+    // Whether the GUI keeps press and release sensitivity equal
+    inline bool             rapidTriggerLinked() const  { return _rapidTriggerLinked; }
+    // Whether the user has changed any of the above. Until then the device keeps its own settings.
+    inline bool             actuationConfigured() const { return _actuationConfigured; }
+    void                    rapidTriggerLinked(bool linked);
+
     // Stored DPI settings (X/Y)
     const static int DPI_COUNT = 6, SNIPER = 0;
     const static int DPI_MIN = 100;
@@ -174,6 +196,12 @@ private:
     // Mouse settings
     height _liftHeight;
     bool _angleSnap;
+    // Magnetic switch settings
+    int _actuationPoint;
+    RapidTriggerMode _rapidTriggerMode;
+    int _rapidTriggerPress, _rapidTriggerRelease;
+    bool _rapidTriggerLinked;
+    bool _actuationConfigured;
     // Misc
     bool _needsUpdate, _needsSave;
     // Helper to tell if the active DPI is a sniper one or not

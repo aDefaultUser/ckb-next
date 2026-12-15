@@ -92,6 +92,7 @@ if (MACOS OR LINUX)
               usb_bragi.c
               bragi_common.c
               bragi_notification.c
+              actuation_bragi.c
               utils.c
               command.h
               device.h
@@ -120,6 +121,7 @@ if (MACOS OR LINUX)
               usb_bragi.h
               bragi_common.h
               bragi_notification.h
+              actuation_bragi.h
               utils.h
     )
 endif ()

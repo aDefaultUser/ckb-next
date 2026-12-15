@@ -54,6 +54,9 @@ static const char* const cmd_strings[CMD_COUNT - 1] = {
     "lift",
     "snap",
 
+    "actuation",
+    "rapidtrigger",
+
     "notify",
     "inotify",
     "get",
@@ -132,7 +135,8 @@ int readcmd(usbdevice* kb, char* line){
         // Reject unrecognized commands. Reject bind or notify related commands if the keyboard doesn't have the feature enabled.
         if(command == NONE
                 || ((!HAS_FEATURES(kb, FEAT_BIND) && (command == BIND || command == UNBIND || command == REBIND || command == MACRO || command == DELAY))
-                           || (!HAS_FEATURES(kb, FEAT_NOTIFY) && command == NOTIFY))){
+                           || (!HAS_FEATURES(kb, FEAT_NOTIFY) && command == NOTIFY)
+                           || (!HAS_FEATURES(kb, FEAT_ACTUATION) && (command == ACTUATION || command == RAPIDTRIGGER)))){
             next_loop:
             continue;
         }
@@ -231,6 +235,7 @@ int readcmd(usbdevice* kb, char* line){
             continue;
         case SWITCH:
             if(profile->currentmode != mode){
+                profile->lastactuation.forceupdate = 1;
                 queued_mutex_lock(imutex(kb));
                 binding* bind = &profile->currentmode->bind;
                 for (int i = 0; i < bind->macrocount; i++)
@@ -279,7 +284,15 @@ int readcmd(usbdevice* kb, char* line){
                     ckb_err("ckb%d: Poll rate %s ms is not supported by this device", INDEX_OF(kb, keyboard), word);
                     continue;
                 }
-                TRY_WITH_RESET(vt->pollrate(kb, rate));
+                // This keyboard re-enumerates when the poll rate changes, so never reset it, and stop
+                // processing right away so nothing else in this batch races the re-enumeration.
+                // On failure the handle is going away, so let devmain close it.
+                if(IS_K70PROTKL(kb)){
+                    if(kb->pollrate != rate)
+                        return vt->pollrate(kb, rate) ? 1 : 0;
+                } else {
+                    TRY_WITH_RESET(vt->pollrate(kb, rate));
+                }
             }
             continue;
         }
@@ -346,6 +359,9 @@ int readcmd(usbdevice* kb, char* line){
             } else {
                 // Find this key in the keymap
                 for(unsigned i = 0; i < N_KEYS_EXTENDED; i++){
+                    // Synthetic keys without an LED (such as wheel directions) share indices with real switches
+                    if((command == ACTUATION || command == RAPIDTRIGGER) && kb->keymap[i].led < 0)
+                        continue;
                     if(kb->keymap[i].name && !strcmp(keyname, kb->keymap[i].name)){
                         vt->do_cmd[command](kb, mode, notifynumber, i, right);
                         break;
@@ -375,6 +391,9 @@ int readcmd(usbdevice* kb, char* line){
         }
 #endif
         TRY_WITH_RESET(vt->updatedpi(kb, 0));
+        // Not fatal: a rejected actuation write must not reset the device
+        if(vt->updateactuation && HAS_FEATURES(kb, FEAT_ACTUATION) && vt->updateactuation(kb, 0))
+            ckb_warn("ckb%d: Failed to update actuation settings", INDEX_OF(kb, keyboard));
     }
 
     return 0;

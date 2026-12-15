@@ -100,6 +100,14 @@ static const keypatch k70corergbpatch[] = {
     { 129, "ctrlwheelb", -1, KEY_CORSAIR },
 };
 
+// Game Mode reports raw input/LED 130, which collides with ctrlwheelccw, so the daemon moves its input to slot 114.
+// Media (124, "play") is already correct in the Bragi base map.
+static const keypatch k70protklpatch[] = {
+    { 114, "lock",       130, KEY_CORSAIR },
+    { 117, "lightdn",    -1,  KEY_CORSAIR },
+    { 129, "ctrlwheelb", -1,  KEY_CORSAIR },
+};
+
 static const keypatch scimitarbragipatch[] = {
     { 237+20, "front",  LED_MOUSE + 2,     KEY_NONE },
     { 238+20, "back",   LED_MOUSE,         KEY_NONE },
@@ -160,6 +168,7 @@ static const keypatches mappatches[] = {
     ADD_PATCH(V_CORSAIR, P_K70_CORE_RGB, k70corergbpatch),
     ADD_PATCH(V_CORSAIR, P_K70_CORE_RGB_2, k70corergbpatch),
     ADD_PATCH(V_CORSAIR, P_K70_CORE_RGB_3, k70corergbpatch),
+    ADD_PATCH(V_CORSAIR, P_K70_PRO_TKL, k70protklpatch),
     ADD_PATCH(V_CORSAIR, P_SCIMITAR_ELITE_BRAGI, scimitarbragipatch),
     ADD_PATCH(V_CORSAIR, P_K95_PLATINUM_XT, k95platinumxtpatch),
 };

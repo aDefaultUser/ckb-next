@@ -193,6 +193,10 @@ static void initmode(usbmode* mode, usbdevice* kb){
     memset(mode, 0, sizeof(*mode));
     mode->light.forceupdate = 1;
     mode->dpi.forceupdate = 1;
+    // Rapid Trigger is off (RT_MODE_OFF == 0) and nothing is configured until a command says otherwise
+    memset(mode->actuation.actuation, ACTUATION_DEFAULT, sizeof(mode->actuation.actuation));
+    memset(mode->actuation.rt_press, RT_SENSITIVITY_MIN, sizeof(mode->actuation.rt_press));
+    memset(mode->actuation.rt_release, RT_SENSITIVITY_MIN, sizeof(mode->actuation.rt_release));
     initbind(&mode->bind, kb);
 }
 
@@ -204,6 +208,7 @@ void allocprofile(usbdevice* kb){
         initmode(profile->mode + i, kb);
     profile->currentmode = profile->mode;
     profile->lastlight.forceupdate = profile->lastdpi.forceupdate = 1;
+    profile->lastactuation.forceupdate = 1;
 }
 
 int loadprofile(usbdevice* kb){

@@ -101,12 +101,37 @@ typedef struct {
     uchar sidelight; // strafe sidelight
 } lighting;
 
+// Magnetic switch actuation and Rapid Trigger settings, indexed by Bragi key ID
+#define ACTUATION_KEYS          128
+#define ACTUATION_MIN           1   // 0.1 mm
+#define ACTUATION_MAX           40  // 4.0 mm
+#define ACTUATION_DEFAULT       20  // 2.0 mm
+#define RT_SENSITIVITY_MIN      1   // 0.1 mm
+#define RT_SENSITIVITY_MAX      10  // 1.0 mm
+#define RT_MODE_OFF             0
+#define RT_MODE_STANDARD        1
+#define RT_MODE_CONTINUOUS      3
+typedef struct {
+    uchar actuation[ACTUATION_KEYS];    // Tenths of a mm
+    uchar rt_mode[ACTUATION_KEYS];      // RT_MODE_*
+    uchar rt_press[ACTUATION_KEYS];     // Tenths of a mm
+    uchar rt_release[ACTUATION_KEYS];   // Tenths of a mm
+    // Keys whose actuation or Rapid Trigger settings were set by a command. Others are left as the device has them.
+    uchar actuation_set[ACTUATION_KEYS];
+    uchar rt_set[ACTUATION_KEYS];
+    // Settings are only sent to the device once something has been configured
+    uchar configured;
+    // Send to device even if unchanged
+    uchar forceupdate;
+} actuationset;
+
 // Native mode structure
 #define MD_NAME_LEN 16
 typedef struct usbmode_ {
     lighting light;
     binding bind;
     dpiset dpi;
+    actuationset actuation;
     // Name and UUID
     usbid id;
     ushort name[MD_NAME_LEN];
@@ -129,6 +154,7 @@ typedef struct {
     // Last data sent to the device
     lighting lastlight;
     dpiset lastdpi;
+    actuationset lastactuation;
     // Profile name and UUID
     ushort name[PR_NAME_LEN];
     usbid id;
@@ -174,6 +200,7 @@ typedef struct {
 #define FEAT_DONGLE     0x1000  // Is mouse detachable (supports wireless)?
 #define FEAT_WIRELESS   0x2000  // Is wireless?
 #define FEAT_BATTERY    0x4000  // Has a battery that can be read?
+#define FEAT_ACTUATION  0x8000  // Adjustable magnetic switch actuation and Rapid Trigger?
 
 // Standard feature sets
 #define FEAT_COMMON     (FEAT_BIND | FEAT_NOTIFY | FEAT_FWVERSION | FEAT_MOUSEACCEL | FEAT_HWLOAD)
@@ -241,6 +268,7 @@ typedef enum pollrate_ {
 #define SERIAL_LEN          35
 #define MSG_SIZE            64
 #define BRAGI_LARGE_SIZE    128
+#define BRAGI_XLARGE_SIZE   256
 #define BRAGI_JUMBO_SIZE    1024
 #define MAX_MSG_SIZE        BRAGI_JUMBO_SIZE
 #define IFACE_MAX           4

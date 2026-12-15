@@ -28,7 +28,12 @@ static inline int _bragi_check_success(const uchar* out, const uchar* in, int de
 
 size_t bragi_calculate_buffer_size(usbdevice* kb, uint32_t data_len);
 int bragi_write_to_handle(usbdevice* kb, uchar* pkt, uchar handle, size_t buf_len, uint32_t data_len);
+// Same as bragi_write_to_handle(), but fails if the device reports an error for any packet
+int bragi_write_to_handle_checked(usbdevice* kb, uchar* pkt, uchar handle, size_t buf_len, uint32_t data_len);
 uint32_t bragi_read_from_handle(usbdevice* kb, uchar handle, uchar** data);
+// Same as bragi_read_from_handle(), but returns non-zero on error so that an empty handle
+// (0 on success, *out_len == 0 and *data == NULL) can be told apart from a failed read
+int bragi_read_from_handle_checked(usbdevice* kb, uchar handle, uchar** data, uint32_t* out_len);
 int bragi_open_handle(usbdevice* kb, uchar handle, ushort resource);
 int bragi_close_handle(usbdevice* kb, uchar handle);
 void bragi_update_dongle_subdevs(usbdevice* kb, int prop);

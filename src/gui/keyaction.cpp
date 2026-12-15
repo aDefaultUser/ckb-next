@@ -68,7 +68,9 @@ QString KeyAction::defaultAction(const QString& key, KeyMap::Model model){
         return ((model == KeyMap::K70MK2) ? "" : "$mode:2");
     // Brightness and Win Lock are their own functions
     if(key == "light")
-        return "$light:2";
+        return (model == KeyMap::K70_PRO_TKL) ? lightAction(LIGHT_UP) : "$light:2";
+    if(key == "lightdn")
+        return lightAction(LIGHT_DOWN);
     if(key == "lock")
         return "$lock:0";
     // DPI buttons
@@ -86,19 +88,14 @@ QString KeyAction::defaultAction(const QString& key, KeyMap::Model model){
     if(key == "profdn")
         return "$mode:-4";
 
-    // The K70 CORE RGB only has a dial. Bind the Volume Barrel/Mute for its rotation/press.
-    if(key == "ctrlwheelcw") {
-        if(model == KeyMap::K70_CORE_RGB)
-            return "volup";
-    }
-    if(key == "ctrlwheelccw") {
-        if(model == KeyMap::K70_CORE_RGB)
-            return "voldn";
-    }
-    if(key == "ctrlwheelb") {
-        if(model == KeyMap::K70_CORE_RGB)
-            return "mute";
-    }
+    // The K70 CORE RGB and K70 PRO TKL only have a dial. Bind the Volume Barrel/Mute for its rotation/press.
+    const bool volumeDial = (model == KeyMap::K70_CORE_RGB || model == KeyMap::K70_PRO_TKL);
+    if(key == "ctrlwheelcw" && volumeDial)
+        return "volup";
+    if(key == "ctrlwheelccw" && volumeDial)
+        return "voldn";
+    if(key == "ctrlwheelb" && volumeDial)
+        return "mute";
 
 #ifdef Q_OS_MACOS
     // macOS has no forwards and backwards, so we bind them to macros that simulate that action

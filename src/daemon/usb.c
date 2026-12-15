@@ -82,6 +82,7 @@ const device_desc models[] = {
     { V_CORSAIR, P_K70_CORE_RGB, },
     { V_CORSAIR, P_K70_CORE_RGB_2, },
     { V_CORSAIR, P_K70_CORE_RGB_3, },
+    { V_CORSAIR, P_K70_PRO_TKL, },
     { V_CORSAIR, P_K90_LEGACY, },
     { V_CORSAIR, P_K95, },
     { V_CORSAIR, P_K95_LEGACY, },
@@ -218,6 +219,8 @@ const char* product_str(ushort product){
         return "k70pro";
     if(product == P_K70_CORE_RGB || product == P_K70_CORE_RGB_2 || product == P_K70_CORE_RGB_3)
         return "k70_core_rgb";
+    if(product == P_K70_PRO_TKL)
+        return "k70_pro_tkl";
     if(product == P_K68 || product == P_K68_NRGB)
         return "k68";
     if(product == P_K65 || product == P_K65_LEGACY || product == P_K65_LUX || product == P_K65_RFIRE)
@@ -374,6 +377,8 @@ void fill_usbdevice_protocol(usbdevice* kb){
 
     if(USES_BRAGI_JUMBO(kb->vendor, kb->product))
         kb->out_ep_packet_size = BRAGI_JUMBO_SIZE;
+    else if(USES_BRAGI_XLARGE(kb->vendor, kb->product))
+        kb->out_ep_packet_size = BRAGI_XLARGE_SIZE;
     else if(USES_BRAGI_LARGE(kb->vendor, kb->product))
         kb->out_ep_packet_size = BRAGI_LARGE_SIZE;
     else
@@ -439,6 +444,8 @@ static void* _setupusb(void* context){
         kb->features |= FEAT_ADJRATE;
     if(IS_MONOCHROME(vendor, product))
         kb->features |= FEAT_MONOCHROME;
+    if(HAS_ACTUATION(kb))
+        kb->features |= FEAT_ACTUATION & features_mask;
     if(IS_DONGLE(kb))
         kb->features |= (FEAT_DONGLE | FEAT_FWVERSION);
     if(IS_WIRELESS_DEV(kb)){
@@ -899,6 +906,9 @@ void reactivate_devices(){
             TRY_WITH_RESET_NOFREE(vt->active(kb, 0, 0, 0, 0), ret);
             TRY_WITH_RESET_NOFREE(vt->updatergb(kb, 1), ret);
             TRY_WITH_RESET_NOFREE(vt->updatedpi(kb, 1), ret);
+            // Magnetic switch settings are volatile, so restore them. Not fatal if it fails.
+            if(vt->updateactuation && vt->updateactuation(kb, 1))
+                ckb_warn("ckb%d: Failed to restore actuation settings after resume", i);
         }
         queued_mutex_unlock(dmutex(kb));
     }

@@ -23,8 +23,10 @@ void bragi_process_notification(usbdevice* kb, usbdevice* subkb, const uchar* co
     // Do NOT lock dmutex here unless it's required in very specific notifications
     // Doing so will result in devices failing to initialise
 
-    // We'll just assume that no device other than a dongle ever sends BRAGI_NOTIFICATION_CONNECTIONSTATUS
+    // Only dongles manage subdevices, so ignore connection status notifications from anything else
     if(buffer[2] == BRAGI_NOTIFICATION_CONNECTIONSTATUS){
+        if(!IS_DONGLE(kb))
+            return;
         bragithreadctx* ctx = malloc(sizeof(bragithreadctx));
         ctx->kb = kb;
         ctx->prop = buffer[4];

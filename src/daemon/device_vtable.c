@@ -10,6 +10,7 @@
 #include "usb_legacy.h"
 #include "usb_nxp.h"
 #include "usb_bragi.h"
+#include "actuation_bragi.h"
 
 // Do-nothing functions
 static void cmd_none(usbdevice* kb, usbmode* dummy1, int dummy2, int dummy3, const char* dummy4){
@@ -99,6 +100,9 @@ const devcmd vtable_keyboard = {
     .lift = cmd_none,
     .snap = cmd_none,
 
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
+
     .notify = cmd_notify,
     .inotify = cmd_inotify,
     .get = cmd_get,
@@ -151,6 +155,9 @@ const devcmd vtable_keyboard_wireless = {
     .dpisel = cmd_none,
     .lift = cmd_none,
     .snap = cmd_none,
+
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
 
     .notify = cmd_notify,
     .inotify = cmd_inotify,
@@ -206,6 +213,9 @@ const devcmd vtable_keyboard_legacy = {
     .lift = cmd_none,
     .snap = cmd_none,
 
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
+
     .notify = cmd_notify,
     .inotify = cmd_inotify,
     .get = cmd_get,
@@ -260,6 +270,9 @@ const devcmd vtable_mouse = {
     .lift = cmd_lift,
     .snap = cmd_snap,
 
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
+
     .notify = cmd_notify,
     .inotify = cmd_none,
     .get = cmd_get,
@@ -312,6 +325,9 @@ const devcmd vtable_mouse_wireless = {
     .dpisel = cmd_dpisel,
     .lift = cmd_lift,
     .snap = cmd_snap,
+
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
 
     .notify = cmd_notify,
     .inotify = cmd_none,
@@ -367,6 +383,9 @@ const devcmd vtable_mousepad = {
     .lift = cmd_none,
     .snap = cmd_none,
 
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
+
     .notify = cmd_notify,
     .inotify = cmd_inotify,
     .get = cmd_get,
@@ -420,6 +439,9 @@ const devcmd vtable_mouse_legacy = {
     .dpisel = cmd_dpisel,
     .lift = cmd_lift_legacy,
     .snap = cmd_snap_legacy,
+
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
 
     .notify = cmd_notify,
     .inotify = cmd_inotify,
@@ -475,6 +497,9 @@ const devcmd vtable_bragi_mouse = {
     .lift = cmd_none,
     .snap = cmd_snap_bragi,
 
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
+
     .notify = cmd_notify,
     .inotify = cmd_inotify,
     .get = cmd_get,
@@ -528,6 +553,9 @@ const devcmd vtable_bragi_keyboard = {
     .lift = cmd_none,
     .snap = cmd_none,
 
+    .actuation = cmd_actuation_bragi,
+    .rapidtrigger = cmd_rapidtrigger_bragi,
+
     .notify = cmd_notify,
     .inotify = cmd_inotify,
     .get = cmd_get,
@@ -540,6 +568,7 @@ const devcmd vtable_bragi_keyboard = {
     .updatergb = updatergb_keyboard_bragi,
     .updateindicators = updateindicators_kb,
     .updatedpi = int1_int_none,
+    .updateactuation = updateactuation_bragi,
     .reset = cmd_none,
     .fill_input_eps = bragi_fill_input_eps,
     .write = bragi_usb_write,
@@ -580,6 +609,9 @@ const devcmd vtable_bragi_dongle = {
     .dpisel = cmd_none,
     .lift = cmd_none,
     .snap = cmd_none,
+
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
 
     .notify = cmd_none,
     .inotify = cmd_none,
@@ -633,6 +665,9 @@ const devcmd vtable_bragi_mousepad = {
     .dpisel = cmd_none,
     .lift = cmd_none,
     .snap = cmd_none,
+
+    .actuation = cmd_none,
+    .rapidtrigger = cmd_none,
 
     .notify = cmd_notify,
     .inotify = cmd_inotify,

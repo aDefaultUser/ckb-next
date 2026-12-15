@@ -692,7 +692,29 @@ static inline void handle_bragi_media_keys(usbdevice* targetkb){
                 if(matched)
                     CLEAR_KEYBIT(targetkb->input.keys, 122);
             }
-        }else if(IS_K70CORERGB(targetkb)){
+        } else if(IS_K70PROTKL(targetkb)){
+            // Fn shortcuts printed on F1-F8
+            if(ISSET_KEYBIT(targetkb->input.keys, 122)){
+                static const struct { uchar from, to; } fn_keys[] = {
+                    { 58,  71 },    // F1 -> scroll lock
+                    { 59, 128 },    // F2 -> profile switch
+                    { 60, 117 },    // F3 -> brightness down ("lightdn")
+                    { 61, 113 },    // F4 -> brightness up ("light")
+                    { 62, 123 },    // F5 -> stop
+                    { 63, 126 },    // F6 -> prev
+                    { 64, 124 },    // F7 -> play/pause
+                    { 65, 125 },    // F8 -> next
+                };
+                for(size_t i = 0; i < sizeof(fn_keys) / sizeof(*fn_keys); i++){
+                    if(ISSET_KEYBIT(targetkb->input.keys, fn_keys[i].from)){
+                        CLEAR_KEYBIT(targetkb->input.keys, fn_keys[i].from);
+                        SET_KEYBIT(targetkb->input.keys, fn_keys[i].to);
+                        CLEAR_KEYBIT(targetkb->input.keys, 122);
+                        break;
+                    }
+                }
+            }
+        } else if(IS_K70CORERGB(targetkb)){
             // if Fn is pressed
             if(ISSET_KEYBIT(targetkb->input.keys, 122)){
                 // As awful as this hack
@@ -823,6 +845,12 @@ void process_input_urb(void* context, unsigned char* buffer, int urblen, ushort 
         retval = pthread_mutex_unlock(intmutex(targetkb));
         if(retval)
             ckb_fatal("Error unlocking interrupt mutex %i", retval);
+    } else if (IS_K70PROTKL(kb) && ep == 0x82){
+        // Interface 3 is a boot mouse that this keyboard doesn't use. Never parse it as key input.
+        return;
+    } else if (IS_K70PROTKL(kb) && ep == 0x83 && urblen == 64 && buffer[1] == BRAGI_INPUT_NOTIFY){
+        // This keyboard sends its notifications on the 64 byte vendor input EP
+        bragi_process_notification(kb, targetkb, buffer);
     } else if (kb->protocol == PROTO_BRAGI && urblen == kb->out_ep_packet_size && buffer[1] == BRAGI_INPUT_NOTIFY){
         // Process bragi notifications
         bragi_process_notification(kb, targetkb, buffer);
@@ -905,7 +933,26 @@ void process_input_urb(void* context, unsigned char* buffer, int urblen, ushort 
                         CLEAR_KEYBIT(targetkb->input.keys, 130);
                     }
 
-                    if(urblen == 64) {
+                    if(IS_K70PROTKL(targetkb) && ep == 0x83 && urblen == 64) {
+                        if(buffer[1] == BRAGI_INPUT_HID) {
+                            corsair_kbcopy(targetkb->input.keys, buffer + 2);
+                            // Game Mode reports bit 130, which is ctrlwheelccw in the Bragi keymap
+                            if(ISSET_KEYBIT(targetkb->input.keys, 130))
+                                SET_KEYBIT(targetkb->input.keys, 114);
+                            else
+                                CLEAR_KEYBIT(targetkb->input.keys, 114);
+                            CLEAR_KEYBIT(targetkb->input.keys, 130);
+                            handle_bragi_media_keys(targetkb);
+                        } else if(buffer[1] == BRAGI_INPUT_DIAL) {
+                            const signed char delta = (signed char)buffer[4];
+                            if(delta > 0)
+                                SET_KEYBIT(targetkb->input.keys, 116);
+                            else if(delta < 0)
+                                SET_KEYBIT(targetkb->input.keys, 130);
+                        } else {
+                            ckb_err("Unimplemented bragi input packet %hhx\n", buffer[1]);
+                        }
+                    } else if(urblen == 64) {
                         if(buffer[1] == BRAGI_INPUT_HID) {
                             corsair_kbcopy(targetkb->input.keys, buffer + 2);
                             // Check if we need to apply an awful hack to get media keys working

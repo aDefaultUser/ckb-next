@@ -8,9 +8,18 @@
 /// \brief KPerfWidget::KPerfWidget sets up the UI for Keyboard Performace panel
 /// \param parent
 ///
+// The UI shows mm while KbPerf stores tenths of a mm
+static inline int mmToTenths(double mm){
+    return qRound(mm * 10.);
+}
+
+static inline double tenthsToMm(int tenths){
+    return tenths / 10.;
+}
+
 KPerfWidget::KPerfWidget(QWidget *parent) :
     QWidget(parent),
-    ui(new Ui::KPerfWidget)
+    ui(new Ui::KPerfWidget), perf(nullptr), profile(nullptr)
 {
     ui->setupUi(this);
     // Set up indicators
@@ -64,6 +73,31 @@ KPerfWidget::KPerfWidget(QWidget *parent) :
             perf->setMuteDevice(static_cast<muteDevice>(index));
         });
     }
+
+    // Magnetic switches
+    ui->actuationGroup->hide();
+    connect(ui->actuationBox, OVERLOAD_PTR(double, QDoubleSpinBox, valueChanged), this, [this](double value){
+        if(perf)
+            perf->actuationPoint(mmToTenths(value));
+    });
+    connect(ui->rapidTriggerBox, OVERLOAD_PTR(int, QComboBox, currentIndexChanged), this, [this](int index){
+        if(perf && index >= 0)
+            perf->rapidTriggerMode((KbPerf::RapidTriggerMode)index);
+        updateRapidTriggerControls();
+    });
+    connect(ui->rtLinkBox, &QCheckBox::toggled, this, [this](bool checked){
+        if(!perf)
+            return;
+        perf->rapidTriggerLinked(checked);
+        if(checked)
+            rapidTriggerSensitivityChanged(true, ui->rtPressBox->value());
+    });
+    connect(ui->rtPressBox, OVERLOAD_PTR(double, QDoubleSpinBox, valueChanged), this, [this](double value){
+        rapidTriggerSensitivityChanged(true, value);
+    });
+    connect(ui->rtReleaseBox, OVERLOAD_PTR(double, QDoubleSpinBox, valueChanged), this, [this](double value){
+        rapidTriggerSensitivityChanged(false, value);
+    });
 
     k95Widgets << ui->modeBox << ui->modeColorOn << ui->modeColorOff << ui->macroBox << ui->macroColorOn << ui->macroColorOff << ui->k95Label1 << ui->k95Label2 << ui->k95Label3 << ui->k95Label4 << ui->k95Label5 << ui->k95Label6 << ui->k95Line << ui->k95Spacer;
 }
@@ -180,6 +214,7 @@ void KPerfWidget::setPerf(KbPerf* newPerf, KbProfile* newProfile){
     }
     // Set mute device
     ui->muteDev->setCurrentIndex(perf->getMuteDevice());
+    loadActuation();
     // Hide K95 indicators on non-K95s
     if(profile->keyMap().model() == KeyMap::K95){
         foreach(QWidget* w, k95Widgets)
@@ -197,6 +232,56 @@ void KPerfWidget::setPerf(KbPerf* newPerf, KbProfile* newProfile){
             ui->label_17->hide();
        }
     }
+}
+
+void KPerfWidget::setActuationSupported(bool supported){
+    ui->actuationGroup->setVisible(supported);
+}
+
+void KPerfWidget::loadActuation(){
+    // Block signals so that loading the UI doesn't write back to perf
+    const QList<QWidget*> widgets = {ui->actuationBox, ui->rapidTriggerBox, ui->rtLinkBox, ui->rtPressBox, ui->rtReleaseBox};
+    QList<bool> blocked;
+    for(QWidget* w : widgets)
+        blocked << w->blockSignals(true);
+
+    ui->actuationBox->setValue(tenthsToMm(perf->actuationPoint()));
+    ui->rapidTriggerBox->setCurrentIndex(perf->rapidTriggerMode());
+    ui->rtLinkBox->setChecked(perf->rapidTriggerLinked());
+    ui->rtPressBox->setValue(tenthsToMm(perf->rapidTriggerPress()));
+    ui->rtReleaseBox->setValue(tenthsToMm(perf->rapidTriggerRelease()));
+
+    for(int i = 0; i < widgets.count(); i++)
+        widgets[i]->blockSignals(blocked[i]);
+    updateRapidTriggerControls();
+}
+
+void KPerfWidget::updateRapidTriggerControls(){
+    const bool enabled = ui->rapidTriggerBox->currentIndex() != KbPerf::RT_OFF;
+    for(QWidget* w : {(QWidget*)ui->rtLinkBox, (QWidget*)ui->rtPressLabel, (QWidget*)ui->rtPressBox, (QWidget*)ui->rtReleaseLabel, (QWidget*)ui->rtReleaseBox})
+        w->setEnabled(enabled);
+}
+
+void KPerfWidget::rapidTriggerSensitivityChanged(bool press, double value){
+    if(!perf)
+        return;
+    const int tenths = mmToTenths(value);
+    if(press)
+        perf->rapidTriggerPress(tenths);
+    else
+        perf->rapidTriggerRelease(tenths);
+    if(!ui->rtLinkBox->isChecked())
+        return;
+
+    // Mirror the value to the other box without re-entering this function
+    QDoubleSpinBox* other = press ? ui->rtReleaseBox : ui->rtPressBox;
+    const bool block = other->blockSignals(true);
+    other->setValue(value);
+    other->blockSignals(block);
+    if(press)
+        perf->rapidTriggerRelease(tenths);
+    else
+        perf->rapidTriggerPress(tenths);
 }
 
 void KPerfWidget::uiUpdated(int index){

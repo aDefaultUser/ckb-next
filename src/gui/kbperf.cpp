@@ -14,6 +14,9 @@
 KbPerf::KbPerf(KbMode* parent) :
     QObject(parent), runningPushIdx(1),
     _iOpacity(1.f), _dpiIndicator(true), _liftHeight(MEDIUM), _angleSnap(false),
+    _actuationPoint(ACTUATION_DEFAULT), _rapidTriggerMode(RT_OFF),
+    _rapidTriggerPress(RT_SENSITIVITY_MIN), _rapidTriggerRelease(RT_SENSITIVITY_MIN), _rapidTriggerLinked(true),
+    _actuationConfigured(false),
     _needsUpdate(true), _needsSave(true) {
     // Default DPI settings
     dpiX[0] = dpiY[0] = 400;
@@ -62,6 +65,9 @@ KbPerf::KbPerf(KbMode* parent, const KbPerf& other) :
     QObject(parent), dpiCurX(other.dpiCurX), dpiCurY(other.dpiCurY), dpiBaseIdx(other.dpiBaseIdx), runningPushIdx(1),
     _iOpacity(other._iOpacity), light100Color(other.light100Color), muteNAColor(other.muteNAColor), _dpiIndicator(other._dpiIndicator),
     _liftHeight(other._liftHeight), _angleSnap(other._angleSnap),
+    _actuationPoint(other._actuationPoint), _rapidTriggerMode(other._rapidTriggerMode),
+    _rapidTriggerPress(other._rapidTriggerPress), _rapidTriggerRelease(other._rapidTriggerRelease), _rapidTriggerLinked(other._rapidTriggerLinked),
+    _actuationConfigured(other._actuationConfigured),
     _needsUpdate(true), _needsSave(true) {
     memcpy(dpiX, other.dpiX, sizeof(dpiX));
     memcpy(dpiY, other.dpiY, sizeof(dpiY));
@@ -83,6 +89,9 @@ const KbPerf& KbPerf::operator= (const KbPerf& other){
     dpiCurX = other.dpiCurX; dpiCurY = other.dpiCurY; dpiBaseIdx = other.dpiBaseIdx; runningPushIdx = 1;
     _iOpacity = other._iOpacity; light100Color = other.light100Color; muteNAColor = other.muteNAColor; _dpiIndicator = other._dpiIndicator;
     _liftHeight = other._liftHeight; _angleSnap = other._angleSnap;
+    _actuationPoint = other._actuationPoint; _rapidTriggerMode = other._rapidTriggerMode;
+    _rapidTriggerPress = other._rapidTriggerPress; _rapidTriggerRelease = other._rapidTriggerRelease; _rapidTriggerLinked = other._rapidTriggerLinked;
+    _actuationConfigured = other._actuationConfigured;
     _needsUpdate = true; _needsSave = true;
     memcpy(dpiX, other.dpiX, sizeof(dpiX));
     memcpy(dpiY, other.dpiY, sizeof(dpiY));
@@ -195,6 +204,23 @@ void KbPerf::load(CkbSettingsBase& settings){
     if(_liftHeight < LOW || _liftHeight > HIGH)
         _liftHeight = MEDIUM;
     _angleSnap = settings.value("AngleSnap").toBool();
+    // Read magnetic switch settings, falling back to defaults for anything out of range
+    {
+        SGroup subGroup(settings, "Actuation");
+        _actuationPoint = settings.value("Point", ACTUATION_DEFAULT).toInt();
+        if(_actuationPoint < ACTUATION_MIN || _actuationPoint > ACTUATION_MAX)
+            _actuationPoint = ACTUATION_DEFAULT;
+        const int rtMode = settings.value("RapidTriggerMode", RT_OFF).toInt();
+        _rapidTriggerMode = (rtMode >= RT_OFF && rtMode <= RT_CONTINUOUS) ? (RapidTriggerMode)rtMode : RT_OFF;
+        _rapidTriggerPress = settings.value("RapidTriggerPress", RT_SENSITIVITY_MIN).toInt();
+        if(_rapidTriggerPress < RT_SENSITIVITY_MIN || _rapidTriggerPress > RT_SENSITIVITY_MAX)
+            _rapidTriggerPress = RT_SENSITIVITY_MIN;
+        _rapidTriggerRelease = settings.value("RapidTriggerRelease", RT_SENSITIVITY_MIN).toInt();
+        if(_rapidTriggerRelease < RT_SENSITIVITY_MIN || _rapidTriggerRelease > RT_SENSITIVITY_MAX)
+            _rapidTriggerRelease = RT_SENSITIVITY_MIN;
+        _rapidTriggerLinked = settings.value("RapidTriggerLinked", true).toBool();
+        _actuationConfigured = settings.value("Configured", false).toBool();
+    }
     if(typeid(settings) == typeid(CkbSettings) && settings.contains("NoIndicator")){
         // ckb <= v0.2.0
         _dpiIndicator = !settings.value("NoIndicator").toBool();
@@ -254,6 +280,15 @@ void KbPerf::save(CkbSettingsBase& settings){
     settings.setValue("LiftHeight", _liftHeight);
     settings.setValue("AngleSnap", _angleSnap);
     {
+        SGroup subGroup(settings, "Actuation");
+        settings.setValue("Point", _actuationPoint);
+        settings.setValue("RapidTriggerMode", (int)_rapidTriggerMode);
+        settings.setValue("RapidTriggerPress", _rapidTriggerPress);
+        settings.setValue("RapidTriggerRelease", _rapidTriggerRelease);
+        settings.setValue("RapidTriggerLinked", _rapidTriggerLinked);
+        settings.setValue("Configured", _actuationConfigured);
+    }
+    {
         SGroup subGroup(settings, "Indicators");
         settings.setValue("DPI", _dpiIndicator);
         for(int i = 0; i < I_COUNT; i++){
@@ -269,6 +304,54 @@ void KbPerf::save(CkbSettingsBase& settings){
                 settings.setValue("Hardware", (int)hwIType[i]);
         }
     }
+}
+
+// Takes its bounds by value, so the static const members don't need out-of-line definitions
+static inline int clampTenths(int value, int min, int max){
+    return value < min ? min : (value > max ? max : value);
+}
+
+void KbPerf::actuationPoint(int tenths){
+    tenths = clampTenths(tenths, ACTUATION_MIN, ACTUATION_MAX);
+    if(tenths == _actuationPoint)
+        return;
+    _actuationPoint = tenths;
+    _actuationConfigured = true;
+    _needsUpdate = _needsSave = true;
+}
+
+void KbPerf::rapidTriggerMode(RapidTriggerMode newMode){
+    if(newMode == _rapidTriggerMode)
+        return;
+    _rapidTriggerMode = newMode;
+    _actuationConfigured = true;
+    _needsUpdate = _needsSave = true;
+}
+
+void KbPerf::rapidTriggerPress(int tenths){
+    tenths = clampTenths(tenths, RT_SENSITIVITY_MIN, RT_SENSITIVITY_MAX);
+    if(tenths == _rapidTriggerPress)
+        return;
+    _rapidTriggerPress = tenths;
+    _actuationConfigured = true;
+    _needsUpdate = _needsSave = true;
+}
+
+void KbPerf::rapidTriggerRelease(int tenths){
+    tenths = clampTenths(tenths, RT_SENSITIVITY_MIN, RT_SENSITIVITY_MAX);
+    if(tenths == _rapidTriggerRelease)
+        return;
+    _rapidTriggerRelease = tenths;
+    _actuationConfigured = true;
+    _needsUpdate = _needsSave = true;
+}
+
+void KbPerf::rapidTriggerLinked(bool linked){
+    if(linked == _rapidTriggerLinked)
+        return;
+    // Only affects the GUI, so there's nothing to send to the daemon
+    _rapidTriggerLinked = linked;
+    _needsSave = true;
 }
 
 void KbPerf::dpi(int index, const QPoint& newValue){
@@ -454,6 +537,17 @@ void KbPerf::update(QFile& cmd, int notifyNumber, bool force, bool saveCustomDpi
         char output[9];
         snprintf(output, sizeof(output), "%1d:%02x%02x%02x", i, color.red(), color.green(), color.blue());
         cmd.write(output);
+    }
+    // Magnetic switch settings, only for devices that support them and only once the user has set them,
+    // so that an untouched profile doesn't overwrite what is already on the device
+    const Kb* kb = qobject_cast<const Kb*>(modeParent()->parent());
+    if(kb && kb->features.contains("actuation") && _actuationConfigured){
+        cmd.write(QString(" actuation all:%1 rapidtrigger all:").arg(_actuationPoint).toLatin1());
+        if(_rapidTriggerMode == RT_OFF)
+            cmd.write("off");
+        else
+            cmd.write(QString("%1,%2,%3").arg(_rapidTriggerMode == RT_CONTINUOUS ? "continuous" : "on")
+                      .arg(_rapidTriggerPress).arg(_rapidTriggerRelease).toLatin1());
     }
     // Enable indicator notifications
     cmd.write(QString("\n@%1 inotify all").arg(notifyNumber).toLatin1());
