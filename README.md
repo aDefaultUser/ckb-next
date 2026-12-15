@@ -51,7 +51,7 @@ ckb-next consists of a daemon (`ckb-next-daemon`, runs as root and talks to the 
 ### 1. Get the source
 
 ```sh
-git clone --branch k70-pro-tkl-support https://github.com/aDefaultUser/ckb-next.git
+git clone https://github.com/aDefaultUser/ckb-next.git
 cd ckb-next
 ```
 
