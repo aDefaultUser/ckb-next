@@ -23,6 +23,16 @@ void cmd_actuation_bragi(usbdevice* kb, usbmode* mode, int dummy, int keyindex, 
     (void)kb;
     (void)dummy;
 
+    if(keyindex == -1 && parameter && !strcmp(parameter, "clear")){
+        // Back to the unconfigured defaults. Nothing is sent until a key is set again,
+        // so the device keeps its current settings.
+        memset(&mode->actuation, 0, sizeof(mode->actuation));
+        memset(mode->actuation.actuation, ACTUATION_DEFAULT, sizeof(mode->actuation.actuation));
+        memset(mode->actuation.rt_press, RT_SENSITIVITY_MIN, sizeof(mode->actuation.rt_press));
+        memset(mode->actuation.rt_release, RT_SENSITIVITY_MIN, sizeof(mode->actuation.rt_release));
+        return;
+    }
+
     if(!is_magnetic_key(keyindex))
         return;
 

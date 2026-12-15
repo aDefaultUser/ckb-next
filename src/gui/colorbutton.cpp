@@ -1,9 +1,9 @@
 #include "colorbutton.h"
 #include <QColorDialog>
-#include <QPainter>
 #include <QMessageBox>
 #include <QProcessEnvironment>
 #include "ckbsettings.h"
+#include "icuetheme.h"
 
 ColorButton::ColorButton(QWidget* parent, bool allowAlpha) :
     QPushButton(parent), _alpha(allowAlpha), _setLabel(true), _bigIcons(false)
@@ -51,19 +51,9 @@ void ColorButton::updateImage(){
             setText(tr("Change color..."));
         return;
     }
-    const int w = 24, h = _bigIcons ? 24 : 12;
-    QImage image(w, h, QImage::Format_RGB888);
-    QPainter painter(&image);
-    painter.setPen(Qt::NoPen);
-    painter.fillRect(0, 0, w, h, QColor(0, 0, 0));
-    if(_alpha && _color.alpha() != 255){
-        painter.fillRect(1, 1, w / 2 - 1, h / 2 - 1, QColor(255, 255, 255));
-        painter.fillRect(w / 2, 1, w / 2 - 1, h / 2 - 1, QColor(192, 192, 192));
-        painter.fillRect(1, h / 2, w / 2 - 1, h / 2 - 1, QColor(192, 192, 192));
-        painter.fillRect(w / 2, h / 2, w / 2 - 1, h / 2 - 1, QColor(255, 255, 255));
-    }
-    painter.fillRect(1, 1, w - 2, h - 2, _color);
-    setIcon(QIcon(QPixmap::fromImage(image)));
+    const QSize size(24, _bigIcons ? 24 : 12);
+    const int checkerCell = (_alpha && _color.alpha() != 255) ? size.height() / 2 : 0;
+    setIcon(QIcon(IcueTheme::swatch(size, _color, checkerCell)));
     if(_setLabel){
         QString text = QString(" (%1, %2, %3)").arg(_color.red()).arg(_color.green()).arg(_color.blue());
         if(_alpha)

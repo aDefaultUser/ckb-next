@@ -414,6 +414,65 @@
           </widget>
          </item>
          <item>
+          <layout class="QHBoxLayout" name="themeLayout">
+           <item>
+            <widget class="QLabel" name="themeLabel">
+             <property name="text">
+              <string>Theme:</string>
+             </property>
+             <property name="buddy">
+              <cstring>themeBox</cstring>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="NoWheelComboBox" name="themeBox">
+             <property name="focusPolicy">
+              <enum>Qt::StrongFocus</enum>
+             </property>
+             <property name="toolTip">
+              <string>iCUE Dark is a dark interface with a backlit keyboard preview. System Native uses your desktop style.</string>
+             </property>
+             <item>
+              <property name="text">
+               <string>iCUE Dark</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>System Native</string>
+              </property>
+             </item>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="themeRestartLabel">
+             <property name="font">
+              <font>
+               <italic>true</italic>
+              </font>
+             </property>
+             <property name="text">
+              <string>(restart required)</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="themeSpacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
+         </item>
+         <item>
           <layout class="QHBoxLayout" name="horizontalLayout">
            <item>
             <layout class="QVBoxLayout" name="verticalLayout_2">
@@ -612,6 +671,7 @@
   <tabstop>ctrlBox</tabstop>
   <tabstop>winBox</tabstop>
   <tabstop>altBox</tabstop>
+  <tabstop>themeBox</tabstop>
  </tabstops>
  <resources/>
  <connections/>

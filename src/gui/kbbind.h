@@ -53,6 +53,8 @@ public:
     static void     setGlobalRemap(const QHash<QString, QString>& keyToActual);
     static void     loadGlobalRemap();
     static void     saveGlobalRemap();
+    // Changes whenever the global remap does
+    static qint64   globalRemapVersion()    { return globalRemapTime; }
 
     // Action for a given key. Use KeyAction(action) to get info about it.
     QString         action(const QString& key);

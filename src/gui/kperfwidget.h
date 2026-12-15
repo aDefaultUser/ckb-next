@@ -21,8 +21,6 @@ public:
     ~KPerfWidget();
 
     void setPerf(KbPerf* newPerf, KbProfile* newProfile);
-    // Show the magnetic switch settings only on devices that support them
-    void setActuationSupported(bool supported);
 
     static const int I_COUNT = KbPerf::I_COUNT;
     static const int HW_I_COUNT = KbPerf::HW_I_COUNT;
@@ -59,12 +57,6 @@ private:
     };
     IndicatorUi indicators[I_COUNT];
     QList<QWidget*> k95Widgets;
-
-    // Load magnetic switch settings from perf into the UI
-    void loadActuation();
-    // Sensitivity controls only make sense while Rapid Trigger is on
-    void updateRapidTriggerControls();
-    void rapidTriggerSensitivityChanged(bool press, double value);
 
 private slots:
     void uiUpdated(int index);

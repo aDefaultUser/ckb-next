@@ -4,6 +4,7 @@
 #include <QTextStream>
 #include "gradientbutton.h"
 #include "gradientdialog.h"
+#include "icuetheme.h"
 
 GradientButton::GradientButton(QWidget* parent, bool allowAlpha) :
     QPushButton(parent), _alpha(allowAlpha)
@@ -16,24 +17,11 @@ GradientButton::GradientButton(QWidget* parent, bool allowAlpha) :
 }
 
 void GradientButton::updateImage(){
-    const int w = 130, h = 16;
-    QImage image(w, h, QImage::Format_RGB888);
-    QPainter painter(&image);
-    painter.setPen(Qt::NoPen);
-    painter.fillRect(0, 0, w, h, QColor(0, 0, 0));
-    if(_alpha){
-        for(int x = 1; x < w - 1; x += h){
-            painter.fillRect(x, 1, h / 2, h / 2 - 1, QColor(255, 255, 255));
-            painter.fillRect(x + h / 2, 1, h / 2, h / 2 - 1, QColor(192, 192, 192));
-            painter.fillRect(x, h / 2, h / 2, h / 2 - 1, QColor(192, 192, 192));
-            painter.fillRect(x + h / 2, h / 2, h / 2, h / 2 - 1, QColor(255, 255, 255));
-        }
-    }
-    QLinearGradient gradient(1., 0., w - 1, 0.);
+    const QSize size(130, 16);
+    QLinearGradient gradient(1., 0., size.width() - 1, 0.);
     gradient.setStops(_stops);
-    painter.fillRect(1, 1, w - 2, h - 2, QBrush(gradient));
-    setIconSize(QSize(w, h));
-    setIcon(QIcon(QPixmap::fromImage(image)));
+    setIconSize(size);
+    setIcon(QIcon(IcueTheme::swatch(size, gradient, _alpha ? size.height() / 2 : 0)));
 }
 
 void GradientButton::fromString(const QString& string){

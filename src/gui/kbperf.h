@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QMap>
 #include <QPoint>
+#include <QSet>
 #include "ckbsettings.h"
 #include "keymap.h"
 #include "media.h"
@@ -44,7 +45,7 @@ public:
     inline bool angleSnap() const { return _angleSnap; }
     void        angleSnap(bool newAngleSnap);
 
-    // Magnetic switch settings, applied to every magnetic key. Distances are in tenths of a mm.
+    // Magnetic switch settings. Distances are in tenths of a mm.
     enum RapidTriggerMode {
         RT_OFF,
         RT_STANDARD,
@@ -52,6 +53,20 @@ public:
     };
     const static int ACTUATION_MIN = 1, ACTUATION_MAX = 40, ACTUATION_DEFAULT = 20;
     const static int RT_SENSITIVITY_MIN = 1, RT_SENSITIVITY_MAX = 10;
+    struct KeyActuation {
+        int point = ACTUATION_DEFAULT;
+        RapidTriggerMode rtMode = RT_OFF;
+        int rtPress = RT_SENSITIVITY_MIN;
+        int rtRelease = RT_SENSITIVITY_MIN;
+        inline bool operator==(const KeyActuation& rhs) const {
+            return point == rhs.point && rtMode == rhs.rtMode && rtPress == rhs.rtPress && rtRelease == rhs.rtRelease;
+        }
+        inline bool operator!=(const KeyActuation& rhs) const { return !(*this == rhs); }
+    };
+    // Keys of map that have magnetic switches
+    static QSet<QString> magneticKeys(const KeyMap& map);
+
+    // Mode-wide baseline, used for every magnetic key without its own setting
     inline int              actuationPoint() const      { return _actuationPoint; }
     void                    actuationPoint(int tenths);
     inline RapidTriggerMode rapidTriggerMode() const    { return _rapidTriggerMode; }
@@ -60,11 +75,31 @@ public:
     void                    rapidTriggerPress(int tenths);
     inline int              rapidTriggerRelease() const { return _rapidTriggerRelease; }
     void                    rapidTriggerRelease(int tenths);
+    KeyActuation            baselineActuation() const;
+    // Whether the baseline was set. Until then it only applies to keys that have their own setting.
+    inline bool             actuationBaselineConfigured() const { return _actuationBaselineConfigured; }
     // Whether the GUI keeps press and release sensitivity equal
     inline bool             rapidTriggerLinked() const  { return _rapidTriggerLinked; }
-    // Whether the user has changed any of the above. Until then the device keeps its own settings.
-    inline bool             actuationConfigured() const { return _actuationConfigured; }
     void                    rapidTriggerLinked(bool linked);
+    // Whether the user has changed any magnetic switch setting. Until then the device keeps its own settings.
+    inline bool             actuationConfigured() const { return _actuationConfigured; }
+
+    // Per-key settings. A key without its own setting uses the baseline.
+    KeyActuation    keyActuation(const QString& key) const;
+    inline bool     hasKeyActuation(const QString& key) const { return _keyActuation.contains(key); }
+    // Each setter only changes its own fields, so keys with different settings keep the rest
+    void            setKeysActuationPoint(const QStringList& keys, int tenths);
+    void            setKeysRapidTriggerMode(const QStringList& keys, RapidTriggerMode mode);
+    void            setKeysRapidTriggerPress(const QStringList& keys, int tenths);
+    void            setKeysRapidTriggerRelease(const QStringList& keys, int tenths);
+    void            setKeysRapidTriggerSensitivity(const QStringList& keys, int press, int release);
+    void            setKeysActuation(const QStringList& keys, const KeyActuation& value);
+    // Sets each key's release sensitivity to its own press sensitivity
+    void            linkKeysReleaseToPress(const QStringList& keys);
+    // Sets keys to the device defaults. They are still sent, so the device drops any earlier setting.
+    void            resetKeysActuation(const QStringList& keys);
+    // Copies the baseline and every per-key setting, leaving all other settings alone
+    void            copyActuationFrom(const KbPerf& other);
 
     // Stored DPI settings (X/Y)
     const static int DPI_COUNT = 6, SNIPER = 0;
@@ -134,6 +169,9 @@ public:
     void getIndicator(indicator index, QColor& color1, QColor& color2, QColor& color3, bool& software_enable, i_hw& hardware_enable);
     void setIndicator(indicator index, const QColor& color1, const QColor& color2, const QColor& color3 = QColor(), bool software_enable = true, i_hw hardware_enable = NORMAL);
 
+    // Copies indicator colors, opacity and the mute device, leaving all other settings alone
+    void copyIndicatorsFrom(const KbPerf& other);
+
     muteDevice getMuteDevice();
     void setMuteDevice(const muteDevice muteDev);
 
@@ -201,7 +239,13 @@ private:
     RapidTriggerMode _rapidTriggerMode;
     int _rapidTriggerPress, _rapidTriggerRelease;
     bool _rapidTriggerLinked;
+    bool _actuationBaselineConfigured;
+    QHash<QString, KeyActuation> _keyActuation;
     bool _actuationConfigured;
+    // Applies edit to each key's current setting and stores the result as that key's own setting
+    template<typename Edit> void editKeys(const QStringList& keys, Edit edit);
+    void baselineChanged();
+    void writeActuation(QFile& cmd);
     // Misc
     bool _needsUpdate, _needsSave;
     // Helper to tell if the active DPI is a sniper one or not

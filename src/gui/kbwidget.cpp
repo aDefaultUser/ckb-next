@@ -16,6 +16,7 @@
 #include "mainwindow.h"
 #include <QItemSelectionModel>
 #include "modelisttablemodel.h"
+#include "icuetheme.h"
 
 KbWidget::KbWidget(QWidget *parent, Kb *_device, XWindowDetector* windowDetector) :
     QWidget(parent),
@@ -25,6 +26,11 @@ KbWidget::KbWidget(QWidget *parent, Kb *_device, XWindowDetector* windowDetector
 {
     ui->setupUi(this);
     Q_ASSERT(ui->pollRateBox->count() == Kb::POLLRATE_COUNT);
+    IcueTheme::setRole(ui->tabWidget, "deviceNav");
+    IcueTheme::setRole(ui->tabWidget->tabBar(), "deviceNav");
+    IcueTheme::setRole(ui->profileBox, "sidebar");
+    IcueTheme::setRole(ui->modesList, "sidebar");
+    IcueTheme::setRole(ui->hwSaveButton, "sidebarAction");
     ui->modesList->setDevice(device);
     connect(device, &Kb::profileRenamed, this, &KbWidget::updateProfileList);
     connect(device, &Kb::profileAdded, this, &KbWidget::updateProfileList);
@@ -171,7 +177,13 @@ KbWidget::KbWidget(QWidget *parent, Kb *_device, XWindowDetector* windowDetector
     else
         device->layout(KeyMap::GB, false);
 
-    ui->kPerfWidget->setActuationSupported(device->features.contains("actuation"));
+    // Only keyboards with magnetic switches have adjustable actuation
+    if(device->features.contains("actuation")){
+        // Commit slider edits to the profile they were made in before switching away from it
+        connect(device, &Kb::profileAboutToChange, ui->actuationWidget, &KbActuationWidget::flushPending);
+    } else {
+        ui->tabWidget->removeTab(ui->tabWidget->indexOf(ui->actuationTab));
+    }
 
     // Set max DPI for mice
     if(device->isMouse())
@@ -233,6 +245,8 @@ void KbWidget::modeChanged(){
     ui->lightWidget->setLight(device->currentLight());
     ui->bindWidget->setBind(device->currentBind(), device->currentProfile());
     ui->kPerfWidget->setPerf(device->currentPerf(), device->currentProfile());
+    if(device->features.contains("actuation"))
+        ui->actuationWidget->setPerf(device->currentPerf(), device->currentProfile());
     ui->mPerfWidget->setPerf(device->currentPerf(), device->currentProfile());
     // Update selection
     ui->modesList->setCurrentIndex(ui->modesList->model()->index(index, 0));
@@ -484,6 +498,12 @@ void KbWidget::on_layoutBox_activated(int index){
     QString layoutSettingsPath("Devices/%1/hwLayout");
     CkbSettings::set(layoutSettingsPath.arg(device->usbSerial), KeyMap::getLayout(layout));
     device->layout(layout, true);
+    if(device->features.contains("actuation")){
+        // The set of magnetic keys depends on the layout, so layout specific keys have to be sent again
+        for(KbMode* mode : device->currentProfile()->modes())
+            mode->perf()->setNeedsUpdate();
+        ui->actuationWidget->setPerf(device->currentPerf(), device->currentProfile());
+    }
 }
 
 void KbWidget::switchToProfile(const QString& profile){

@@ -15,6 +15,7 @@
 #include <QSurfaceFormat>
 #include <iostream>
 #include "ckbsystemquirks.h"
+#include "icuetheme.h"
 
 QSharedMemory appShare("ckb-next");
 
@@ -300,6 +301,9 @@ int main(int argc, char* argv[]){
 
     // Setup main application
     QApplication a(argc, argv);
+
+    // The theme must be applied before any widget is created
+    IcueTheme::apply(a, IcueTheme::loadTheme(*tmpSettings));
 
     // Setup translations
     QTranslator translator, qttranslator;

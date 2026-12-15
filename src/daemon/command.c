@@ -327,6 +327,13 @@ int readcmd(usbdevice* kb, char* line){
                 continue;
             }
             break;
+        case ACTUATION:
+            if(!strcmp(word, "clear")){
+                // Drops every per-key setting of the mode, so that a reused mode slot starts clean
+                vt->actuation(kb, mode, notifynumber, -1, word);
+                continue;
+            }
+            break;
         default:;
         }
         // For anything else, split the parameter at the colon

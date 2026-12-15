@@ -2,7 +2,10 @@
 #include <QGraphicsDropShadowEffect>
 #include <QGraphicsPixmapItem>
 #include <QGraphicsScene>
+#include <QFontMetricsF>
 #include <QPainter>
+#include <QRandomGenerator>
+#include "icuetheme.h"
 #include "keywidget.h"
 #include "keyaction.h"
 #include "kbbind.h"
@@ -30,6 +33,19 @@ static const QColor green(160, 255, 168);
 static const QColor white(255, 255, 255);
 static const QColor yellow(255, 248, 128);
 
+// iCUE theme
+static const QColor icueStage(0x11, 0x13, 0x18);
+static const QColor icueCap(0x1d, 0x21, 0x2b);
+static const QColor icueCapOffRim(0x2c, 0x32, 0x40);
+static const QColor icueBindCap(0x1f, 0x24, 0x30);
+static const QColor icueBindRim(0x32, 0x39, 0x4a);
+static const QColor icueAccent(0xf5, 0xc4, 0x00);
+static const QColor icueAnim(0x38, 0xbd, 0xf8);
+static const QColor icueIndicator(0xff, 0xb0, 0x20);
+static const QColor icueLegendOff(0x55, 0x5d, 0x6e);
+
+static const int LEGEND_FLAGS = Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextWordWrap;
+
 #ifndef NDEBUG
 static const QBrush hitboxBrush(QColor(255, 136, 136, 128));
 #endif
@@ -53,7 +69,8 @@ static const QMap<QString, QString> keyNames {
 };
 
 KeyWidget::KeyWidget(QWidget* parent) :
-    QOpenGLWidget(parent), mouseDownMode(NONE), _rgbMode(true), _monochrome(false), _aspectRatio(0.5), drawInfoScale(0.f), _debug(false)
+    QOpenGLWidget(parent), mouseDownMode(NONE), _rgbMode(true), _monochrome(false), _aspectRatio(0.5), drawInfoScale(0.f),
+    _keyCacheValid(false), _keyCacheRemapVersion(-1), _keyCacheDpr(0.), _debug(false)
 {
     setMouseTracking(true);
     setAttribute(Qt::WA_AlwaysStackOnTop);
@@ -113,6 +130,41 @@ static inline QRectF getKeyRect(const Key& key){
         }
     }
     return keyRect;
+}
+
+// ISO enter is an L shape drawn as a wide top row and a narrower stem on the right that reaches
+// down to the next row. The corner under the top row belongs to the key next to it.
+static const float ISO_ENTER_TOP_HEIGHT = 10.f, ISO_ENTER_STEM_WIDTH = 13.f;
+
+static inline bool isIsoEnter(const Key& key){
+    return !strcmp(key.name, "enter") && key.height == 24;
+}
+
+// Areas of a key that respond to the mouse, in key map coordinates
+static QVector<QRectF> getKeyHitRects(const Key& key){
+    const QRectF keyRect = getKeyRect(key);
+    if(!isIsoEnter(key))
+        return {keyRect};
+    return {
+        QRectF(keyRect.left(), keyRect.top(), keyRect.width(), ISO_ENTER_TOP_HEIGHT),
+        QRectF(keyRect.right() - ISO_ENTER_STEM_WIDTH, keyRect.top(), ISO_ENTER_STEM_WIDTH, keyRect.height()),
+    };
+}
+
+static bool keyContains(const Key& key, const QPointF& point){
+    for(const QRectF& rect : getKeyHitRects(key)){
+        if(rect.contains(point))
+            return true;
+    }
+    return false;
+}
+
+static bool keyIntersects(const Key& key, const QRectF& area){
+    for(const QRectF& rect : getKeyHitRects(key)){
+        if(area.intersects(rect))
+            return true;
+    }
+    return false;
 }
 
 void KeyWidget::map(const KeyMap& newMap){
@@ -222,6 +274,7 @@ void KeyWidget::map(const KeyMap& newMap){
 }
 
 void KeyWidget::calculateDrawInfo(const QSize& size){
+    _keyCacheValid = false;
     const float w = size.width();
     const float h = size.height();
     float xScale = w / (keyMap.width() + KEY_SIZE);
@@ -239,6 +292,15 @@ void KeyWidget::calculateDrawInfo(const QSize& size){
     }
 }
 
+void KeyWidget::changeEvent(QEvent* e){
+    // Legends are fitted to the font, so they have to be fitted again
+    if(e->type() == QEvent::FontChange || e->type() == QEvent::ApplicationFontChange){
+        _keyCacheValid = false;
+        update();
+    }
+    QOpenGLWidget::changeEvent(e);
+}
+
 bool KeyWidget::event(QEvent* e){
     if(e->type() != QEvent::ToolTip)
         return QOpenGLWidget::event(e);
@@ -254,9 +316,8 @@ bool KeyWidget::event(QEvent* e){
             continue;
 
         // Get the name of the key under the cursor
-        QRectF keyRect(QPointF(key.x, key.y) - QPointF(key.width, key.height) / 2.f + QPointF(1.f, 1.f), QSize(key.width, key.height) - QSize(2, 2));
-        if(keyRect.contains(mouseCurrentScaled)){
-            QToolTip::showText(he->globalPos(), key.friendlyName(false));
+        if(keyContains(key, mouseCurrentScaled)){
+            QToolTip::showText(he->globalPos(), _customTooltips.value(key.name, key.friendlyName(false)));
             return true;
         }
     }
@@ -299,6 +360,278 @@ void KeyWidget::bindMap(const BindMap& newBindMap){
     update();
 }
 
+// Keys drawn as circles instead of rectangles
+static bool isRoundButton(KeyMap::Model model, const char* name){
+    if(!strcmp(name, "ctrlwheelb"))
+        return true;
+    if(model == KeyMap::STRAFE || model == KeyMap::K95P || model == KeyMap::K100 || model == KeyMap::K70MK2 || model == KeyMap::STRAFE_MK2
+            || model == KeyMap::K70_TKL || model == KeyMap::K70_PRO || model == KeyMap::K70_PRO_TKL)
+        return false;
+    return !strcmp(name, "mr") || !strcmp(name, "m1") || !strcmp(name, "m2") || !strcmp(name, "m3")
+            || !strcmp(name, "light") || !strcmp(name, "lock") || !strcmp(name, "lghtpgm") || (model == KeyMap::K65 && !strcmp(name, "mute"));
+}
+
+// Keyboards whose logo keys are drawn wider than their key size
+static inline bool hasWideLogos(KeyMap::Model model){
+    return model == KeyMap::K70MK2 || model == KeyMap::STRAFE_MK2 || model == KeyMap::K70_TKL || model == KeyMap::K70_PRO;
+}
+
+static inline bool isSidelight(const char* name){
+    return !strcmp(name, "lsidel") || !strcmp(name, "rsidel");
+}
+
+// Text printed on a key. With remap, the key shows what it does after the global modifier remap.
+static QString keyLegend(const Key& key, KeyMap::Model model, KeyMap::Layout layout, bool remap){
+    const QString keyName = remap ? KbBind::globalRemap(key.name) : QString(key.name);
+    QString name = key.friendlyName(false).split(" ").last();
+    name = keyNames.value(keyName, name);
+
+    if(model == KeyMap::SABRE && keyName == "thumb1")
+        name = "∙";
+    else if(model == KeyMap::K65 && keyName == "volup")
+        name = "🔊";
+    else if(model == KeyMap::K65 && keyName == "voldn")
+        name = "🔉";
+
+    if((layout == KeyMap::EU || layout == KeyMap::EU_DVORAK) && (keyName == "hash" || keyName == "bslash_iso"))
+        // Don't differentiate backslashes on the EU layout
+        name = "\\";
+    return name;
+}
+
+// Largest pixel size (from a scale dependent starting point) at which the legend fits in rect
+static int fitLegendPixelSize(QFont font, const QString& keyName, const QString& legend, const QRectF& rect, float scale){
+    int size = qMax(1, static_cast<int>(5.25f * scale));
+    if(keyName == "mr" || keyName == "m1" || keyName == "m2" || keyName == "m3" || keyName == "up" || keyName == "down" || keyName == "left" || keyName == "right" || keyName == "lghtpgm")
+        // Use a smaller size for MR, M1 - M3, and arrow keys
+        size = static_cast<int>(size * 0.75);
+    else if(keyName == "end")
+        // Use a smaller size for "End" to match everything else in that area
+        size = static_cast<int>(size * 0.65);
+    else if(keyName == "light"
+#ifndef Q_OS_MACOS
+            || keyName == "lwin" || keyName == "rwin"
+#endif
+            )
+        // Use a larger font size for Super (Linux only) and Brightness to compensate for the unicode symbols looking smaller
+        size = static_cast<int>(size * 1.3);
+    size = qMax(1, size);
+
+    font.setPixelSize(size);
+    QRectF bounds = QFontMetricsF(font).boundingRect(rect, LEGEND_FLAGS, legend);
+    while((bounds.height() >= rect.height() - 8. || bounds.width() >= rect.width() - 2.) && size >= 5){
+        // Scale font size down until it fits inside the key
+        size -= 2;
+        font.setPixelSize(size);
+        bounds = QFontMetricsF(font).boundingRect(rect, LEGEND_FLAGS, legend);
+    }
+    return size;
+}
+
+void KeyWidget::ensureKeyCache(){
+    const qint64 remapVersion = KbBind::globalRemapVersion();
+    const qreal dpr = devicePixelRatioF();
+    if(_keyCacheValid && _keyCacheRemapVersion == remapVersion && _keyCacheDpr == dpr)
+        return;
+    _keyCacheValid = true;
+    _keyCacheRemapVersion = remapVersion;
+    _keyCacheDpr = dpr;
+
+    const KeyMap::Model model = keyMap.model();
+    const KeyMap::Layout layout = keyMap.layout();
+    const float s = drawInfoScale;
+    const qreal capRadius = 1.6f * s;
+    QFont legendFont = font();
+    legendFont.setBold(true);
+
+    _keyCache.clear();
+    _keyCache.reserve(keyMap.count());
+    int d;
+    for(const Key& key : keyMap){
+        KeyRenderInfo info;
+        info.sidelight = isSidelight(key.name);
+        info.legendPixelSize = 0;
+
+        float x = key.x + drawInfoOffset.x() - key.width / 2.f + 1.f;
+        float y = key.y + drawInfoOffset.y() - key.height / 2.f + 1.f;
+        float w = key.width - 2.f;
+        float h = key.height - 2.f;
+
+        // Keycap geometry for the iCUE renderer. Mirrors the shapes in paintClassic().
+        if(info.sidelight || !strcmp(key.name, "logo") || !strcmp(key.name, "back")){
+            // Drawn without a keycap
+        } else if(isRoundButton(model, key.name)){
+            info.capPath.addEllipse(QRectF((x + w / 8.f) * s, (y + h / 8.f) * s, w * 0.75f * s, h * 0.75f * s));
+        } else if(hasWideLogos(model) && key.friendlyName().startsWith("Logo")){
+            info.capPath.addRoundedRect(QRectF((x - 5.f) * s, y * s, (w + 10.f) * s, h * s), capRadius, capRadius);
+        } else if(sscanf(key.name, "ctrlwheel%d", &d) == 1){
+            // Undo the offset in the keymap definition, see paintClassic()
+            const float wx = key.x - calculateControlWheelOffset(d + 2) + drawInfoOffset.x() - 20 / 2.f + 1.f;
+            const float wy = key.y - calculateControlWheelOffset(d) + drawInfoOffset.y() - 20 / 2.f + 1.f;
+            const float ww = 20 - 2.f;
+            const int angle = 90 - 45 * (d - 1);
+            QPainterPath pie;
+            const QRectF outer(wx * s, wy * s, ww * s, ww * s);
+            pie.moveTo(outer.center());
+            pie.arcTo(outer, angle, -45);
+            QPainterPath hub;
+            const QRectF inner((wx + 5.f) * s, (wy + 5.f) * s, (ww - 10.f) * s, (ww - 10.f) * s);
+            hub.moveTo(inner.center());
+            hub.arcTo(inner, angle, 360);
+            info.capPath = pie - hub;
+        } else if(isIsoEnter(key)){
+            // ISO enter is a single L shape: a wide top row and a narrower stem down to the next row
+            const qreal left = x * s, top = y * s, right = (x + w) * s, bottom = (y + 22.f) * s;
+            const qreal stemLeft = (x + w - ISO_ENTER_STEM_WIDTH) * s, step = (y + ISO_ENTER_TOP_HEIGHT) * s;
+            const qreal r = capRadius;
+            QPainterPath& p = info.capPath;
+            p.moveTo(left + r, top);
+            p.lineTo(right - r, top);
+            p.quadTo(right, top, right, top + r);
+            p.lineTo(right, bottom - r);
+            p.quadTo(right, bottom, right - r, bottom);
+            p.lineTo(stemLeft + r, bottom);
+            p.quadTo(stemLeft, bottom, stemLeft, bottom - r);
+            p.lineTo(stemLeft, step + r);
+            p.quadTo(stemLeft, step, stemLeft - r, step);
+            p.lineTo(left + r, step);
+            p.quadTo(left, step, left, step - r);
+            p.lineTo(left, top + r);
+            p.quadTo(left, top, left + r, top);
+            p.closeSubpath();
+        } else {
+            if(!strcmp(key.name, "enter") || !strcmp(key.name, "rshift") || !strcmp(key.name, "stop")){
+                x -= 1.f;
+                w += 1.f;
+            } else if(!strcmp(key.name, "caps") || !strcmp(key.name, "lshift") || !strcmp(key.name, "next")){
+                w += 1.f;
+            }
+            info.capPath.addRoundedRect(QRectF(x * s, y * s, w * s, h * s), capRadius, capRadius);
+        }
+
+        // LED shapes that aren't the whole keycap
+        if(!strcmp(key.name, "logo") || key.friendlyName() == QLatin1String("Logo 1") || !strcmp(key.name, "back")){
+            info.ledPath = logoPath(&key);
+        } else if((model == KeyMap::K70MK2 || model == KeyMap::STRAFE_MK2) && key.friendlyName() == "Logo 2"){
+            const float ly = key.y + drawInfoOffset.y() - 1.8f;
+            info.ledPath.addRoundedRect(QRectF((key.x + drawInfoOffset.x() - key.width / 2.f - 2.f) * s, ly * s, (key.width + 4.f) * s, 3.6f * s),
+                                        capRadius / 2., capRadius / 2.);
+        }
+
+        // Underglow outlines, so that animation frames only need to fill them
+        if(key.hasLed && !info.sidelight){
+            const QPainterPath& lit = info.ledPath.isEmpty() ? info.capPath : info.ledPath;
+            QPainterPathStroker stroker;
+            stroker.setCapStyle(Qt::RoundCap);
+            stroker.setJoinStyle(Qt::RoundJoin);
+            stroker.setWidth(2.6 * s);
+            info.glowOuter = stroker.createStroke(lit);
+            stroker.setWidth(1.2 * s);
+            info.glowInner = stroker.createStroke(lit);
+        }
+
+        // Legends: every scancode in binding mode, regular keycaps in RGB mode (iCUE theme only)
+        const bool hasLegend = _rgbMode ? (IcueTheme::isIcueDark() && key.hasLed && key.hasScan && info.ledPath.isEmpty() && !info.capPath.isEmpty())
+                                        : key.hasScan;
+        if(hasLegend){
+            const float lx = key.x + drawInfoOffset.x() - key.width / 2.f + 1.f;
+            const float ly = key.y + drawInfoOffset.y() - key.height / 2.f;
+            info.legendRect = QRectF(lx * s, ly * s - 1.f, (key.width - 2.f) * s, key.height * s);
+            // On the iCUE ISO enter, center the legend on the wide top row instead of across both rows
+            if(IcueTheme::isIcueDark() && isIsoEnter(key))
+                info.legendRect.setHeight(12.f * s);
+            info.legend = keyLegend(key, model, layout, !_rgbMode);
+            const QString keyName = _rgbMode ? QString(key.name) : KbBind::globalRemap(key.name);
+            info.legendPixelSize = fitLegendPixelSize(legendFont, keyName, info.legend, info.legendRect, s);
+        }
+        _keyCache.append(info);
+    }
+
+    buildDeckImage();
+}
+
+void KeyWidget::buildDeckImage(){
+    _deckImage = QImage();
+    if(!IcueTheme::isIcueDark() || !keyMap.isKeyboard() || !_currentOverlayScaled.isNull() || keyMap.count() == 0)
+        return;
+
+    // Bounding box of every key, in keymap units
+    QRectF bounds;
+    for(const Key& key : keyMap)
+        bounds |= QRectF(key.x - key.width / 2.f, key.y - key.height / 2.f, key.width, key.height);
+    const float s = drawInfoScale;
+    const QRectF deck = bounds.translated(drawInfoOffset).adjusted(-3.5, -3.5, 3.5, 3.5);
+    const QRectF deckPx(deck.topLeft() * s, deck.size() * s);
+    const qreal shadow = 2.5 * s;
+    const QRect imageRect = deckPx.adjusted(-shadow, -shadow, shadow, shadow * 1.5).toAlignedRect();
+
+    const qreal dpr = devicePixelRatioF();
+    _deckImage = QImage(imageRect.size() * dpr, QImage::Format_ARGB32_Premultiplied);
+    _deckImage.setDevicePixelRatio(dpr);
+    _deckImage.fill(Qt::transparent);
+    _deckPos = imageRect.topLeft();
+
+    QPainter p(&_deckImage);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.translate(-imageRect.topLeft());
+    p.setPen(Qt::NoPen);
+
+    // Soft drop shadow from stacked translucent outlines, offset downwards
+    const qreal radius = 2.2 * s;
+    for(int i = 4; i >= 1; i--){
+        const qreal grow = shadow * i / 4.;
+        p.setBrush(QColor(0, 0, 0, 22));
+        p.drawRoundedRect(deckPx.adjusted(-grow, -grow * 0.6, grow, grow * 1.2), radius + grow, radius + grow);
+    }
+
+    QPainterPath deckPath;
+    deckPath.addRoundedRect(deckPx, radius, radius);
+    QLinearGradient body(deckPx.topLeft(), deckPx.bottomLeft());
+    body.setColorAt(0., QColor(0x1f, 0x23, 0x2d));
+    body.setColorAt(0.5, QColor(0x19, 0x1c, 0x24));
+    body.setColorAt(1., QColor(0x14, 0x17, 0x1e));
+    p.fillPath(deckPath, body);
+
+    // Brushed metal: faint horizontal streaks with a fixed seed so the texture never changes
+    p.save();
+    p.setClipPath(deckPath);
+    QRandomGenerator streaks(0x1b1c);
+    for(qreal y = deckPx.top(); y < deckPx.bottom(); y += 1. / dpr){
+        p.setPen(QPen(QColor(255, 255, 255, streaks.bounded(7)), 1. / dpr));
+        p.drawLine(QPointF(deckPx.left(), y), QPointF(deckPx.right(), y));
+    }
+    p.restore();
+
+    // Bevel: light top edge and a crisp rim
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(QColor(255, 255, 255, 20), 1.));
+    p.drawLine(QPointF(deckPx.left() + radius, deckPx.top() + 1.5), QPointF(deckPx.right() - radius, deckPx.top() + 1.5));
+    p.setPen(QPen(QColor(0x2d, 0x33, 0x42), 1.5));
+    p.drawRoundedRect(deckPx.adjusted(0.75, 0.75, -0.75, -0.75), radius, radius);
+}
+
+QColor KeyWidget::bindLegendColor(const Key& key, bool icue) const {
+    // Unbound, custom program, special function, media, standard and remapped keys
+    static const QColor icueColors[] = {QColor(0xff, 0x6b, 0x6b), QColor(0xff, 0xb8, 0x6b), QColor(0x5c, 0xcf, 0xff),
+                                        QColor(0x5b, 0xe3, 0x8a), QColor(0xee, 0xf0, 0xf5), QColor(0xff, 0xe0, 0x66)};
+    const QColor* const colors = icue ? icueColors : nullptr;
+    const KeyMap::Model model = keyMap.model();
+    const QString bind = _bindMap.value(key.name);
+    const QString def = KbBind::defaultAction(key.name, model);
+    if(bind.isEmpty())
+        return colors ? colors[0] : red;
+    if(KeyAction(bind).isProgram())
+        return colors ? colors[1] : orange;
+    // Special and media keys are only colored as such if not mapped to a different function, otherwise they count as remapped
+    if(KeyAction(bind).isSpecial() && (bind == def || !KeyAction(def).isSpecial()))
+        return colors ? colors[2] : blue;
+    if(KeyAction(bind).isMedia() && (bind == def || !KeyAction(def).isMedia()))
+        return colors ? colors[3] : green;
+    if(bind == def)
+        return colors ? colors[4] : white;
+    return colors ? colors[5] : yellow;
+}
+
 void KeyWidget::paintGL(){
     // Don't bother painting anything if the scale is 0
     if(drawInfoScale <= 0.f)
@@ -322,15 +655,197 @@ void KeyWidget::paintGL(){
         highlight = selection;
     }
 
+    // Clear everything before QPainter takes over the GL state
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
     QPainter painter(this);
     painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
-    const KeyMap::Model model = keyMap.model();
-    const KeyMap::Layout layout = keyMap.layout();
-
     painter.setPen(Qt::NoPen);
 
-    // Clear everything
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    ensureKeyCache();
+    const bool icue = IcueTheme::isIcueDark() && keyMap.isKeyboard();
+    if(icue)
+        paintIcueKeyboard(painter, highlight);
+    else
+        paintClassic(painter, highlight);
+
+    // Draw mouse highlight (if any)
+    if(mouseDownMode != NONE && mouseHighlightRect.isValid()){
+        if(icue){
+            painter.setPen(QPen(icueAccent, 1.));
+            painter.setBrush(QColor(icueAccent.red(), icueAccent.green(), icueAccent.blue(), 40));
+        } else {
+            painter.setPen(QPen(highlightColor, 0.5));
+            painter.setBrush(bgHighlightBrush);
+        }
+        painter.drawRect(mouseHighlightRect);
+    }
+
+#ifndef NDEBUG
+    if(_debug){
+        painter.setBrush(hitboxBrush);
+        painter.setPen(red);
+        for(const QRectF& hitbox : hitboxes)
+            painter.drawRect(QRectF((hitbox.x() + drawInfoOffset.x()) * drawInfoScale, (hitbox.y() + drawInfoOffset.y()) * drawInfoScale, hitbox.width()*drawInfoScale, hitbox.height()*drawInfoScale));
+    }
+#endif
+
+#ifdef FPS_COUNTER
+    painter.setPen(QPen(green, 1.0));
+    QFont fpsfont = painter.font();
+    fpsfont.setBold(true);
+    fpsfont.setPointSize(14);
+    painter.setFont(fpsfont);
+    painter.drawText(5, 18, QString::number(1.0/((double)glFpsTimer.restart()/1000.0), 'f', 2));
+    painter.setPen(QPen(blue, 1.0));
+    if(kbLoopElapsed > 0.0)
+        painter.drawText(5, 36, QString::number(1.0/(kbLoopElapsed/1000.0), 'f', 2));
+#endif
+}
+
+// Mixes b into a. t ranges from 0 (only a) to 255 (only b).
+static inline QColor mixColor(const QColor& a, const QColor& b, int t){
+    return QColor(a.red() + (b.red() - a.red()) * t / 255,
+                  a.green() + (b.green() - a.green()) * t / 255,
+                  a.blue() + (b.blue() - a.blue()) * t / 255);
+}
+
+// LED color used for a legend. Dim colors are lifted towards white so the text stays readable.
+static inline QColor legendColorForLed(const QColor& led){
+    const int luma = (led.red() * 299 + led.green() * 587 + led.blue() * 114) / 1000;
+    if(luma == 0)
+        return icueLegendOff;
+    if(luma >= 140)
+        return led;
+    return mixColor(led, Qt::white, (140 - luma) * 160 / 140);
+}
+
+void KeyWidget::paintIcueKeyboard(QPainter& painter, const QBitArray& highlight){
+    const float s = drawInfoScale;
+
+    // Stage and keyboard deck
+    if(_currentOverlayScaled.isNull())
+        painter.fillRect(rect(), icueStage);
+    else
+        painter.drawImage(QRectF((_overlayPos + drawInfoOffset) * s, _currentOverlayScaled.size()), _currentOverlayScaled);
+    if(!_deckImage.isNull())
+        painter.drawImage(_deckPos, _deckImage);
+
+    // Resolve the LED colors once, they are needed by both passes below
+    QVector<QColor> leds;
+    if(_rgbMode){
+        leds.reserve(keyMap.count());
+        for(const Key& key : keyMap){
+            QRgb color;
+            const QRgb* inDisplay = _displayColorMap.colorForName(key.name);
+            if(inDisplay)
+                // Color in display map? Grab it from there
+                // (monochrome conversion not necessary as this would have been done by the animation)
+                color = *inDisplay;
+            else {
+                // Otherwise, read from base map
+                color = _colorMap.value(key.name);
+                if(_monochrome)
+                    color = monoRgb(qRed(color), qGreen(color), qBlue(color));
+            }
+            leds.append(QColor(color));
+        }
+
+        // Underglow first, so that it never covers a neighbouring keycap
+        int i = -1;
+        for(const Key& key : keyMap){
+            i++;
+            const KeyRenderInfo& info = _keyCache.at(i);
+            const QColor& led = leds.at(i);
+            const int level = qMax(qMax(led.red(), led.green()), led.blue());
+            if(!key.hasLed || info.glowOuter.isEmpty() || level == 0)
+                continue;
+            QColor halo = led;
+            halo.setAlpha(36 * level / 255);
+            painter.fillPath(info.glowOuter, halo);
+            halo.setAlpha(80 * level / 255);
+            painter.fillPath(info.glowInner, halo);
+        }
+    }
+
+    QFont legendFont = font();
+    legendFont.setBold(true);
+    int i = -1;
+    for(const Key& key : keyMap){
+        i++;
+        // In RGB mode, ignore keys without LEDs
+        if((_rgbMode && !key.hasLed) || (!_rgbMode && !key.hasScan))
+            continue;
+        const KeyRenderInfo& info = _keyCache.at(i);
+
+        if(_rgbMode){
+            const QColor& led = leds.at(i);
+            const bool lit = led.red() || led.green() || led.blue();
+            if(info.sidelight){
+                drawStrafeSidelights(&key, &painter, icueCapOffRim, led, icueStage);
+                continue;
+            }
+            if(!info.capPath.isEmpty()){
+                // Matte keycap lit from below: tinted face and a rim in the LED color
+                const QColor face = lit ? mixColor(icueCap, led, 40) : icueCap;
+                const QRectF capRect = info.capPath.boundingRect();
+                QLinearGradient faceGradient(capRect.topLeft(), capRect.bottomLeft());
+                faceGradient.setColorAt(0., face.lighter(115));
+                faceGradient.setColorAt(1., face);
+                painter.setBrush(faceGradient);
+                painter.setPen(lit ? QPen(led, 1.2) : QPen(icueCapOffRim, 1.));
+                painter.drawPath(info.capPath);
+            }
+            if(!info.ledPath.isEmpty()){
+                painter.setPen(Qt::NoPen);
+                painter.fillPath(info.ledPath, lit ? led : icueCapOffRim);
+            }
+            if(!info.legend.isEmpty()){
+                legendFont.setPixelSize(info.legendPixelSize);
+                painter.setFont(legendFont);
+                painter.setPen(lit ? legendColorForLed(led) : icueLegendOff);
+                painter.drawText(info.legendRect, LEGEND_FLAGS, info.legend);
+            }
+        } else {
+            if(!info.capPath.isEmpty()){
+                const QRectF capRect = info.capPath.boundingRect();
+                QLinearGradient faceGradient(capRect.topLeft(), capRect.bottomLeft());
+                faceGradient.setColorAt(0., icueBindCap.lighter(112));
+                faceGradient.setColorAt(1., icueBindCap);
+                painter.setBrush(faceGradient);
+                painter.setPen(QPen(icueBindRim, 1.));
+                painter.drawPath(info.capPath);
+            }
+            if(!info.legend.isEmpty()){
+                legendFont.setPixelSize(info.legendPixelSize);
+                painter.setFont(legendFont);
+                painter.setPen(bindLegendColor(key, true));
+                painter.drawText(info.legendRect, LEGEND_FLAGS, info.legend);
+            }
+        }
+
+        // State outlines: animation membership in cyan, selection in Corsair yellow on top
+        const QPainterPath& outline = info.capPath.isEmpty() ? info.ledPath : info.capPath;
+        painter.setBrush(Qt::NoBrush);
+        if(animation.testBit(i))
+            painter.strokePath(outline, QPen(icueAnim, highlight.testBit(i) ? 4. : 2.));
+        if(highlight.testBit(i))
+            painter.strokePath(outline, QPen(icueAccent, 2.));
+
+        // Indicator override: a small status dot in the top right corner
+        if(_rgbMode && _indicators.contains(key.name)){
+            const QRectF bounds = outline.boundingRect();
+            const qreal dot = qMax(3., 1.8 * s);
+            painter.setPen(QPen(icueStage, 1.));
+            painter.setBrush(icueIndicator);
+            painter.drawEllipse(QRectF(bounds.right() - dot * 1.4, bounds.top() + dot * 0.4, dot, dot));
+        }
+    }
+    painter.setPen(Qt::NoPen);
+}
+
+void KeyWidget::paintClassic(QPainter& painter, const QBitArray& highlight){
+    const KeyMap::Model model = keyMap.model();
 
     // Draw background
     if(!_currentOverlayScaled.isNull()){
@@ -383,9 +898,7 @@ void KeyWidget::paintGL(){
                     painter.setOpacity(0.7);
             }
         }
-        if(((model != KeyMap::STRAFE && model != KeyMap::K95P && model != KeyMap::K100 && model != KeyMap::K70MK2 && model != KeyMap::STRAFE_MK2 && model != KeyMap::K70_TKL && model != KeyMap::K70_PRO && model != KeyMap::K70_PRO_TKL) && (!strcmp(key.name, "mr") || !strcmp(key.name, "m1") || !strcmp(key.name, "m2") || !strcmp(key.name, "m3")
-                || !strcmp(key.name, "light") || !strcmp(key.name, "lock") || !strcmp(key.name, "lghtpgm") || (model == KeyMap::K65 && !strcmp(key.name, "mute")))) ||
-                !strcmp(key.name, "ctrlwheelb")){
+        if(isRoundButton(model, key.name)){
             // Not all devices have circular buttons
             x += w / 8.f;
             y += h / 8.f;
@@ -642,115 +1155,22 @@ void KeyWidget::paintGL(){
                 painter.drawEllipse(QRectF(x * drawInfoScale, y * drawInfoScale, w * drawInfoScale, h * drawInfoScale));
         }
     } else {
-        // Draw key names
+        // Draw key names (fitted once in ensureKeyCache())
         painter.setBrush(Qt::NoBrush);
         QFont font = painter.font();
         font.setBold(true);
-        font.setPixelSize(5.25f * drawInfoScale);
-        QFont font0 = font;
+        i = -1;
         for(const Key& key : keyMap){
-            if(!key.hasScan)
+            i++;
+            const KeyRenderInfo& info = _keyCache.at(i);
+            if(info.legend.isEmpty())
                 continue;
-
-            float x = key.x + drawInfoOffset.x() - key.width / 2.f + 1.f;
-            float y = key.y + drawInfoOffset.y() - key.height / 2.f;
-            float w = key.width - 2.f;
-            float h = key.height;
-
-            // Print the key's friendly name (with some exceptions)
-            QString keyName = KbBind::globalRemap(key.name);
-            QString name = key.friendlyName(false).split(" ").last();
-            name = keyNames.value(keyName, name);
-
-            if(model == KeyMap::SABRE && keyName == "thumb1")
-                name = "∙";
-            else if(model == KeyMap::K65 && keyName == "volup")
-                name = "🔊";
-            else if(model == KeyMap::K65 && keyName == "voldn")
-                name = "🔉";
-
-            if(keyName == "mr" || keyName == "m1" || keyName == "m2" || keyName == "m3" || keyName == "up" || keyName == "down" || keyName == "left" || keyName == "right" || keyName == "lghtpgm")
-                // Use a smaller size for MR, M1 - M3, and arrow keys
-                font.setPixelSize(font.pixelSize() * 0.75);
-            else if(keyName == "end")
-                // Use a smaller size for "End" to match everything else in that area
-                font.setPixelSize(font.pixelSize() * 0.65);
-            else if(keyName == "light"
-#ifndef Q_OS_MACOS
-                    || keyName == "lwin" || keyName == "rwin"
-#endif
-                    )
-                // Use a larger font size for Super (Linux only) and Brightness to compensate for the unicode symbols looking smaller
-                font.setPixelSize(font.pixelSize() * 1.3);
-            if((layout == KeyMap::EU || layout == KeyMap::EU_DVORAK) && (keyName == "hash" || keyName == "bslash_iso"))
-                // Don't differentiate backslashes on the EU layout
-                name = "\\";
-            // Determine the appropriate size to draw the text at
+            font.setPixelSize(info.legendPixelSize);
             painter.setFont(font);
-            QRectF rect(x * drawInfoScale, y * drawInfoScale - 1.f, w * drawInfoScale, h * drawInfoScale);
-            int flags = Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextWordWrap;
-            QRectF bounds = painter.boundingRect(rect, flags, name);
-
-            while((bounds.height() >= rect.height() - 8. || bounds.width() >= rect.width() - 2.) && font.pixelSize() >= 5){
-                // Scale font size down until it fits inside the key
-                font.setPixelSize(font.pixelSize() - 2);
-                painter.setFont(font);
-                bounds = painter.boundingRect(rect, flags, name);
-            }
-
-            // Pick color based on key function
-            QString bind = _bindMap.value(key.name);
-            QString def = KbBind::defaultAction(key.name, model);
-            if(bind.isEmpty())
-                // Unbound - red
-                painter.setPen(red);
-            else if(KeyAction(bind).isProgram())
-                // Custom program - orange
-                painter.setPen(orange);
-            else if(KeyAction(bind).isSpecial() && (bind == def || !KeyAction(def).isSpecial()))
-                // Special function - blue (only if not mapped to a different function - if a special function is remapped, color it yellow)
-                painter.setPen(blue);
-            else if(KeyAction(bind).isMedia() && (bind == def || !KeyAction(def).isMedia()))
-                // Media key - green
-                painter.setPen(green);
-            else if(bind == def)
-                // Standard key - white
-                painter.setPen(white);
-            else
-                // Remapped key - yellow
-                painter.setPen(yellow);
-            painter.drawText(rect, flags, name);
-            font = font0;
+            painter.setPen(bindLegendColor(key, false));
+            painter.drawText(info.legendRect, LEGEND_FLAGS, info.legend);
         }
-
     }
-    // Draw mouse highlight (if any)
-    if(mouseDownMode != NONE && mouseHighlightRect.isValid()){
-        painter.setPen(QPen(highlightColor, 0.5));
-        painter.setBrush(bgHighlightBrush);
-        painter.drawRect(mouseHighlightRect);
-    }
-
-#ifndef NDEBUG
-    if(_debug){
-        painter.setBrush(hitboxBrush);
-        painter.setPen(red);
-        for(const QRectF& hitbox : hitboxes)
-            painter.drawRect(QRectF((hitbox.x() + drawInfoOffset.x()) * drawInfoScale, (hitbox.y() + drawInfoOffset.y()) * drawInfoScale, hitbox.width()*drawInfoScale, hitbox.height()*drawInfoScale));
-    }
-#endif
-
-#ifdef FPS_COUNTER
-    painter.setPen(QPen(green, 1.0));
-    QFont fpsfont = painter.font();
-    fpsfont.setBold(true);
-    fpsfont.setPointSize(14);
-    painter.setFont(fpsfont);
-    painter.drawText(5, 18, QString::number(1.0/((double)glFpsTimer.restart()/1000.0), 'f', 2));
-    painter.setPen(QPen(blue, 1.0));
-    if(kbLoopElapsed > 0.0)
-        painter.drawText(5, 36, QString::number(1.0/(kbLoopElapsed/1000.0), 'f', 2));
-#endif
 }
 
 void KeyWidget::initializeGL()
@@ -779,8 +1199,7 @@ void KeyWidget::mousePressEvent(QMouseEvent* event){
         if((_rgbMode && !key.hasLed)
                 || (!_rgbMode && !key.hasScan))
             continue;
-        QRectF keyRect = getKeyRect(key);
-        if(keyRect.contains(mouseDownScaled)){
+        if(keyContains(key, mouseDownScaled)){
             // Sidelights can't have a color, but they can be toggled
             if(!strcmp(key.name, "lsidel") || !strcmp(key.name, "rsidel")){
                 emit sidelightToggled(); // get the kblightwidget to record it
@@ -793,7 +1212,8 @@ void KeyWidget::mousePressEvent(QMouseEvent* event){
                 update();
                 break;
             }
-            newSelection.setBit(i);
+            if(isSelectable(key))
+                newSelection.setBit(i);
             update();
             break;
         }
@@ -834,13 +1254,13 @@ void KeyWidget::mouseMoveEvent(QMouseEvent* event){
         if((_rgbMode && !key.hasLed)
                 || (!_rgbMode && !key.hasScan))
             continue;
-        QRectF keyRect = getKeyRect(key);
         // on STRAFE Sidelights and indicators can't be assigned color the way other keys are colored
         if(((keyMap.model() == KeyMap::STRAFE || keyMap.model() == KeyMap::STRAFE_MK2) && (!strcmp(key.name, "lsidel") || !strcmp(key.name, "rsidel")))
                 || (keyMap.model() == KeyMap::M95 && !strcmp(key.name, "back"))
-                || _indicators.contains(key.name)) // FIX: _indicators check fails whenever _indicators is empty because "show animated" is unchecked
+                || _indicators.contains(key.name) // FIX: _indicators check fails whenever _indicators is empty because "show animated" is unchecked
+                || !isSelectable(key))
             continue;
-        if(mouseHighlightRectScaled.intersects(keyRect))
+        if(keyIntersects(key, mouseHighlightRectScaled))
             newSelection.setBit(i);
     }
 
@@ -885,15 +1305,18 @@ void KeyWidget::mouseReleaseEvent(QMouseEvent* event){
 void KeyWidget::setSelection(const QStringList& keys){
     selection.fill(false);
     QStringList allNames = keyMap.keys();
+    QStringList selectedNames;
     foreach(const QString& key, keys){
         int index = allNames.indexOf(key);
-        if(index >= 0)
-            selection.setBit(index);
+        if(index < 0 || selection.testBit(index) || !(_selectableKeys.isEmpty() || _selectableKeys.contains(key)))
+            continue;
+        selection.setBit(index);
+        selectedNames << key;
     }
     newSelection.fill(false);
     mouseDownMode = NONE;
     update();
-    emit selectionChanged(keys);
+    emit selectionChanged(selectedNames);
 }
 
 void KeyWidget::selectAll(){
@@ -904,7 +1327,7 @@ void KeyWidget::selectAll(){
     foreach(const Key& key, keyMap.positions()){
         // Sidelights can't be selected, neither can the back LED for the M95
         if(strcmp(key.name, "lsidel") && strcmp(key.name, "rsidel") && keyMap.model() != KeyMap::M95
-           && ((_rgbMode && key.hasLed) || !(_rgbMode && key.hasScan))){
+           && ((_rgbMode && key.hasLed) || !(_rgbMode && key.hasScan)) && isSelectable(key)){
             selection.setBit(i);
             selectedNames << key.name;
         }
@@ -923,6 +1346,35 @@ void KeyWidget::clearSelection(){
     mouseDownMode = NONE;
     update();
     emit selectionChanged(QStringList());
+}
+
+void KeyWidget::setSelectableKeys(const QSet<QString>& keys){
+    _selectableKeys = keys;
+    if(keys.isEmpty())
+        return;
+    // Drop anything that can no longer be selected
+    QStringList selectedNames;
+    bool changed = false;
+    int i = 0;
+    for(const Key& key : keyMap){
+        if(selection.testBit(i)){
+            if(isSelectable(key))
+                selectedNames << key.name;
+            else {
+                selection.clearBit(i);
+                changed = true;
+            }
+        }
+        i++;
+    }
+    if(!changed)
+        return;
+    update();
+    emit selectionChanged(selectedNames);
+}
+
+void KeyWidget::setCustomTooltips(const QHash<QString, QString>& tooltips){
+    _customTooltips = tooltips;
 }
 
 void KeyWidget::setAnimation(const QStringList& keys){
@@ -949,7 +1401,7 @@ void KeyWidget::clearAnimation(){
     update();
 }
 
-void KeyWidget::drawLogo(const Key* key, QPainter* painter){
+QPainterPath KeyWidget::logoPath(const Key* key) const {
     float lx = key->x + drawInfoOffset.x() - key->width / 2.f + 2.f;
     float ly = key->y + drawInfoOffset.y() - key->height / 2.f + 2.f;
     float lw = key->width - 4.f;
@@ -959,7 +1411,11 @@ void KeyWidget::drawLogo(const Key* key, QPainter* painter){
     logo.quadTo((lx+2.f)*drawInfoScale,(ly+lh/2.f)*drawInfoScale,lx*drawInfoScale,ly*drawInfoScale);
     logo.quadTo((lx+lw)*drawInfoScale,ly*drawInfoScale,(lx+lw)*drawInfoScale,(ly+lh)*drawInfoScale);
     logo.quadTo((lx+lw/2.f)*drawInfoScale,(ly+lh-4.f)*drawInfoScale,lx*drawInfoScale,(ly+lh)*drawInfoScale);
-    painter->drawPath(logo);
+    return logo;
+}
+
+void KeyWidget::drawLogo(const Key* key, QPainter* painter){
+    painter->drawPath(logoPath(key));
 }
 
 void KeyWidget::drawBottomRightCorner(QPainter* painter, float x, float y, float w, float h, float scale){

@@ -6,6 +6,7 @@
 
 // Magnetic switch commands. keyindex is the Bragi key ID; keys without magnetic switches are ignored.
 // actuation <key>:<tenths_mm>                          (1..40)
+// actuation clear                                      (keyindex -1, drops all settings of the mode)
 void cmd_actuation_bragi(usbdevice* kb, usbmode* mode, int dummy, int keyindex, const char* parameter);
 // rapidtrigger <key>:off
 // rapidtrigger <key>:on|standard|continuous[,<press>[,<release>]]   (tenths of a mm, 1..10)

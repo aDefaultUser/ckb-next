@@ -144,7 +144,9 @@ if (MACOS OR LINUX)
               gradientbutton.cpp
               gradientdialog.cpp
               gradientdialogwidget.cpp
+              icuetheme.cpp
               idletimer.cpp
+              kbactuationwidget.cpp
               kbanim.cpp
               kbanimwidget.cpp
               kbbind.cpp
@@ -202,7 +204,9 @@ if (MACOS OR LINUX)
               gradientbutton.h
               gradientdialog.h
               gradientdialogwidget.h
+              icuetheme.h
               idletimer.h
+              kbactuationwidget.h
               kbanim.h
               kbanimwidget.h
               kbbind.h

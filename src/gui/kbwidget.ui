@@ -148,10 +148,10 @@
       <bool>false</bool>
      </attribute>
      <attribute name="verticalHeaderMinimumSectionSize">
-      <number>28</number>
+      <number>32</number>
      </attribute>
      <attribute name="verticalHeaderDefaultSectionSize">
-      <number>28</number>
+      <number>32</number>
      </attribute>
      <attribute name="verticalHeaderHighlightSections">
       <bool>false</bool>
@@ -246,6 +246,28 @@
           </sizepolicy>
          </property>
         </widget>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="actuationTab">
+      <attribute name="title">
+       <string>Actuation</string>
+      </attribute>
+      <layout class="QGridLayout" name="actuationTabLayout">
+       <property name="leftMargin">
+        <number>6</number>
+       </property>
+       <property name="topMargin">
+        <number>6</number>
+       </property>
+       <property name="rightMargin">
+        <number>6</number>
+       </property>
+       <property name="bottomMargin">
+        <number>6</number>
+       </property>
+       <item row="0" column="0">
+        <widget class="KbActuationWidget" name="actuationWidget" native="true"/>
        </item>
       </layout>
      </widget>
@@ -782,6 +804,12 @@
    <class>MPerfWidget</class>
    <extends>QWidget</extends>
    <header>mperfwidget.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>KbActuationWidget</class>
+   <extends>QWidget</extends>
+   <header>kbactuationwidget.h</header>
    <container>1</container>
   </customwidget>
   <customwidget>

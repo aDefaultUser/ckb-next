@@ -10,6 +10,7 @@
 #include "mainwindow.h"
 #include <ckbnextconfig.h>
 #include <QProgressBar>
+#include "icuetheme.h"
 
 extern QString devpath;
 
@@ -129,6 +130,9 @@ SettingsWidget::SettingsWidget(QWidget *parent) :
 #else
     ui->hiDPIBox->hide();
 #endif
+
+    // Combo box indices follow IcueTheme::Theme
+    ui->themeBox->setCurrentIndex(IcueTheme::fromSettingValue(settings.value("Theme").toString()));
 }
 
 SettingsWidget::~SettingsWidget(){
@@ -307,4 +311,10 @@ void SettingsWidget::on_hiDPIBox_clicked(bool checked)
 {
     CkbSettings::set("Program/HiDPI", checked);
     QMessageBox::warning(this, tr("Please restart ckb-next"), tr("Please click the Quit button and restart ckb-next for the changes to take effect."), QMessageBox::Ok);
+}
+
+void SettingsWidget::on_themeBox_activated(int index)
+{
+    // Applied on the next start, see main()
+    CkbSettings::set(IcueTheme::SETTINGS_KEY, IcueTheme::toSettingValue(static_cast<IcueTheme::Theme>(index)));
 }

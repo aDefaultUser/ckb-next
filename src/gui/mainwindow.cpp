@@ -25,6 +25,7 @@ XWindowDetector* windowDetector = nullptr;
 
 #include "ckbsystemtrayicon.h"
 #include "daemonwarndialog.h"
+#include "icuetheme.h"
 
 
 extern QSharedMemory appShare;
@@ -122,6 +123,8 @@ MainWindow::MainWindow(const bool silent, QWidget *parent) :
 {
     ui->setupUi(this);
     mainWindow = this;
+    IcueTheme::setRole(ui->tabWidget, "topNav");
+    IcueTheme::setRole(ui->tabWidget->tabBar(), "topNav");
 
     kbfw = new KbFirmware();
 

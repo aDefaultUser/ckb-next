@@ -59,7 +59,12 @@ private:
     // and have all the work from the context menu done in the model
     // so that it can emit the appropriate signals
     // instead of resetting the whole thing
-    inline void profileAboutToChange() { dynamic_cast<ModeListTableModel*>(ui->modesList->model())->profileAboutToChange(); }
+    inline void profileAboutToChange() {
+        // Slider edits still waiting to be committed belong to the profile as it is now
+        if(device->features.contains("actuation"))
+            ui->actuationWidget->flushPending();
+        dynamic_cast<ModeListTableModel*>(ui->modesList->model())->profileAboutToChange();
+    }
     inline void profileChanged() { dynamic_cast<ModeListTableModel*>(ui->modesList->model())->profileChanged(); }
 private slots:
     void updateProfileList();

@@ -61,11 +61,13 @@ void ModeListWidget::setDevice(Kb* dev){
     floatingView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     floatingView->setHorizontalScrollMode(ScrollPerPixel);
     floatingView->setVerticalScrollMode(ScrollPerPixel);
+    // Only drop the frame, so that the background stays identical to the mode list underneath
     floatingView->setStyleSheet("QTableView { border: none; }");
     floatingView->horizontalHeader()->setMinimumSectionSize(0);
     floatingView->horizontalHeader()->setDefaultSectionSize(65);
-    floatingView->verticalHeader()->setMinimumSectionSize(28);
-    floatingView->verticalHeader()->setDefaultSectionSize(28);
+    // Must match the row height of the mode list in kbwidget.ui
+    floatingView->verticalHeader()->setMinimumSectionSize(32);
+    floatingView->verticalHeader()->setDefaultSectionSize(32);
     viewport()->stackUnder(floatingView);
     floatingView->setIconSize(iconSize());
     floatingView->setContextMenuPolicy(Qt::CustomContextMenu);

@@ -7,6 +7,7 @@
 #include "macrostringeditdialog.h"
 #include "mainwindow.h"
 #include <QScrollBar>
+#include "icuetheme.h"
 
 static const int DPI_OFFSET = -KeyAction::DPI_CYCLE_UP + 1;
 static const int DPI_CUST_IDX = KeyAction::DPI_CUSTOM + DPI_OFFSET;
@@ -44,6 +45,8 @@ RebindWidget::RebindWidget(QWidget *parent) :
     macroDelegate(new MacroDropdownDelegate)
 {
     ui->setupUi(this);
+    IcueTheme::setRole(ui->tabWidget, "subNav");
+    IcueTheme::setRole(ui->tabWidget->tabBar(), "subNav");
     ui->lightWrapBox->hide();
     ui->modeWrapBox->hide();
 

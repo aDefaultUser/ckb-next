@@ -2,7 +2,6 @@
 #include <QIcon>
 #include <QFont>
 #include <QApplication>
-#include <QStyle>
 #include <QStyledItemDelegate>
 
 ModeListTableModel::ModeListTableModel(Kb *dev, QObject* parent) : QAbstractTableModel(parent), device(dev),
@@ -98,9 +97,9 @@ QVariant ModeListTableModel::data(const QModelIndex& index, int role) const{
         return font;
     } else if(role == Qt::BackgroundRole) {
         if(col == COL_EVENT_ICON && row == activeRow && _hasFocus)
-            return QApplication::style()->standardPalette().highlight();
+            return QApplication::palette().highlight();
         else if(row == highlightedRow)
-            return QApplication::style()->standardPalette().window();
+            return QApplication::palette().window();
     }
     return QVariant();
 }
